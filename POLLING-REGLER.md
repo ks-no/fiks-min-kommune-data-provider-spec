@@ -2,24 +2,26 @@
 
 Dette dokumentet er normativt sammen med
 [OpenAPI-kontrakten](min-kommune-data-provider-polling-api.yaml).
-API-et implementeres av leverandøren; konsumenten henter metadata og vedlikeholder
-indeksen. Det er én logisk konsument per mottaker, selv om den har flere instanser.
+Leverandøren implementerer API-et. Konsumenten henter metadata og oppdaterer
+indeksen. Det skal være én logisk konsument per mottaker, men den kan kjøre på
+flere instanser.
 
 ## Mottaker og identitet
 
 - Hver forespørsel gjelder nøyaktig én `eksponertFor` og én stabil tilgangskontekst.
-  Konsumenten har et separat checkpoint for hver leverandør, tilgangskontekst
+  Konsumenten lagrer en egen `changeId` for hver leverandør, tilgangskontekst
   og mottaker. Oppslag om ulike mottakere kan kjøre parallelt.
-- En post hører til oppslaget for mottakeren den er eksponert for. Index API
-  godtar én `eksponertFor` per indeksert post. Skal samme kildepost eksponeres
-  for flere mottakere, opprettes én post med egen `meldingId` per mottaker.
+- En post hører til mottakeren den er eksponert for. Index API godtar én
+  `eksponertFor` per post. Hvis samme kildepost skal vises for flere mottakere,
+  må leverandøren opprette én post med egen `meldingId` for hver mottaker.
 - `meldingId` er en globalt unik, stabil UUID for kildepost og mottaker.
-  Leverandøren velger selv hvordan UUID-en opprettes, men samme par skal få samme
-  ID ved gjentakelse, oppdatering, sletting og eventuell gjenoppretting. En ID
-  skal aldri gjenbrukes for et annet par.
-- `fiksOrganisasjonId` og meldingstype endres ikke for samme `meldingId`.
-  Skjemaversjonen kan oppgraderes innen samme meldingstype. Mottakerbytte
-  behandles som sletting for gammel mottaker og en ny ID for ny mottaker.
+  Leverandøren velger hvordan UUID-en lages, men samme kildepost og mottaker
+  skal alltid få samme ID. Dette gjelder ved gjentatte forespørsler, oppdatering,
+  sletting og eventuell gjenoppretting. En ID skal aldri brukes for et annet par.
+- `fiksOrganisasjonId` og meldingstype skal være de samme så lenge `meldingId`
+  er den samme. Skjemaversjonen kan oppgraderes innenfor samme meldingstype.
+  Hvis mottakeren endres, skal leverandøren melde sletting for den gamle
+  mottakeren og opprette en ny post med ny ID for den nye mottakeren.
 - `eksponertFor` bruker Index API-feltene `identifikatorType` og `verdi`.
   Oppslag støtter `FODSELSNUMMER` og `ORGANISASJONSNUMMER`. D-numre angis
   med `identifikatorType: FODSELSNUMMER` og behandles på samme måte som
@@ -27,56 +29,66 @@ indeksen. Det er én logisk konsument per mottaker, selv om den har flere instan
 
 ## Oppslag og posisjoner
 
-Første forespørsel sender `changeId: 0`. Leverandøren skal da gjøre alle
+Den første forespørselen sender `changeId: 0`. Leverandøren skal da gjøre alle
 gjeldende poster og eventuelle bevarte slettemarkører tilgjengelige. Også ved
-gjenoppretting må leverandøren kunne etablere et komplett, autoritativt grunnlag
-for mottakeren, selv om eldre slettemarkører er utløpt. Senere forespørsler
-sender siste behandlede `nextChangeId` som `changeId`. Hver forespørsel
-returnerer siste tilstand for poster med større posisjon. Har en post blitt
-slettet og gjenopprettet før den leses, returneres bare siste tilstand. Dette er
-tilstandssynkronisering, ikke en komplett hendelseslogg.
+gjenoppretting må leverandøren kunne gi en fullstendig oversikt over mottakerens
+poster, selv om eldre slettemarkører er utløpt. I senere forespørsler sender
+konsumenten sist behandlede `nextChangeId` som `changeId`. Hver forespørsel
+returnerer den nyeste tilstanden for poster med høyere posisjon. Hvis en post
+har blitt slettet og gjenopprettet før den hentes, returneres bare den nyeste
+tilstanden. API-et synkroniserer gjeldende tilstand; det er ikke en fullstendig
+logg over alle hendelser.
 
-`changeId` er en ikke-negativ int64-posisjon ordnet per mottaker og
-tilgangskontekst. Reelle endringer har positiv verdi; `0` er startposisjonen.
-Leverandøren kan bruke sekvensnummer eller et heltallstidsstempel med fast avtalt
-enhet. Klienten skal bevare hele int64-verdien, også ved JSON-parsing; JavaScript
-`Number` kan ikke representere alle verdier eksakt.
+`changeId` er en ikke-negativ int64-verdi som angir en posisjon i endringene for
+én mottaker og tilgangskontekst. Faktiske endringer har en verdi større enn `0`;
+`0` er startposisjonen. Leverandøren kan bruke et sekvensnummer eller et
+tidsstempel uttrykt som heltall med en fast avtalt enhet. Klienten må bevare
+hele int64-verdien når JSON leses. JavaScript-typen `Number` kan ikke
+representere alle slike verdier nøyaktig.
 
 En senere publisert tilstand for samme `meldingId` skal ha høyere `changeId`.
-Flere poster kan dele en posisjon. Leverandøren skal publisere posisjonsgrupper
-komplett og lukket: etter at en posisjon er synlig, kan ingen senere synlig
-endring for mottakeren få denne eller en lavere posisjon. En rå veggklokke eller
-en sekvens tildelt før commit er ikke tilstrekkelig uten håndtering av sene
-transaksjoner, samtidighet, klokkejustering og omstart. Ved oppdaget sletting
-brukes sikker publiseringsposisjon, ikke et tidligere slettetidspunkt i kilden.
+Flere poster kan ha samme posisjon. Leverandøren skal publisere alle postene
+med samme posisjon samlet. Når en posisjon først er synlig, kan ingen senere
+endring for mottakeren få samme eller en lavere posisjon. En klokkeverdi eller
+et sekvensnummer som tildeles før en endring er lagret, er ikke nok til å sikre
+dette. Leverandøren må også håndtere forsinkede transaksjoner, samtidige
+endringer, justering av klokken og omstart. Ved sletting skal leverandøren
+bruke en posisjon som viser når slettingen ble publisert, ikke et eldre
+slettetidspunkt fra kildesystemet.
 
-## Sider og fremdrift
+## Responser, `pageSize` og `nextChangeId`
 
-Hver forespørsel leser en ny side, ikke et fast øyeblikksbilde over flere
-sider. Hver enkelt respons beregnes fra ett konsistent sett publiserte
-tilstander, slik at ingen kvalifiserte poster hoppes over når siden velges.
-Poster sorteres etter `(changeId, meldingId)`, med leksikografisk
-UTF-8-byteorden for ID ved lik posisjon. Samme `meldingId` returneres høyst én
-gang per side, men kan returneres igjen på en senere side etter en ny endring.
-Gjentakelse med samme posisjon kan også gi et endret resultat når nye tilstander
-er publisert. Siste tilstand skal kunne behandles idempotent.
+Hver forespørsel gir én respons. Flere forespørsler utgjør ikke ett fast
+øyeblikksbilde. For hver respons skal leverandøren hente postene fra et
+konsistent datagrunnlag, slik at ingen kvalifiserte poster hoppes over.
+Postene sorteres etter `(changeId, meldingId)`. Hvis flere poster har samme
+`changeId`, sorteres de etter `meldingId` i leksikografisk UTF-8-byteorden.
+Samme `meldingId` returneres høyst én gang per respons, men kan komme igjen i
+en senere respons hvis posten endres. Gjentakelse av en forespørsel med samme
+`changeId` kan gi en annen respons hvis nye tilstander er publisert. Konsumenten
+må derfor kunne behandle samme post flere ganger uten uønskede følger.
 
-`pageSize` er ønsket antall poster, mellom 1 og 1000, med standard 100. Hele
-gruppen med samme `changeId` som siste valgte post skal returneres på samme side,
-selv om svaret overstiger 1000 poster. Hvis gruppen ikke kan leveres komplett,
-skal leverandøren returnere en eksplisitt feil, aldri et avkortet vellykket svar.
+`pageSize` angir hvor mange poster konsumenten ønsker i hver respons. Verdien
+kan være fra 1 til 1000, og standardverdien er 100. Leverandøren skal ta med
+alle postene som har samme `changeId` som den siste valgte posten, selv om
+`records` dermed inneholder mer enn 1000 poster. Hvis leverandøren ikke kan
+returnere hele gruppen, skal den returnere en tydelig feil i stedet for en
+ufullstendig respons med status 200.
 
-Hver side inneholder `nextChangeId` lik siste returnerte posts `changeId`. En
-tom side betyr at ingen flere endringer er tilgjengelige nå, og har samme
-`nextChangeId` som forespørselens `changeId`. En tom side skiller ikke mellom
-uendrede poster og ingen gjeldende poster, og er aldri alene en sletteinstruks.
+Responsens `nextChangeId` er lik `changeId` for den siste posten i `records`.
+Hvis `records` er tom, betyr det at ingen flere endringer er tilgjengelige nå,
+og `nextChangeId` skal være lik forespørselens `changeId`. En tom `records`-liste
+forteller ikke om det finnes gjeldende poster, og skal aldri alene tolkes som
+en beskjed om å slette poster.
 
-Konsumenten behandler hele siden, inkludert alle indekseringer og slettinger,
-før `nextChangeId` lagres og brukes som `changeId` i neste forespørsel for samme
-mottaker. Denne senere forespørselen bekrefter holdbar behandling til og med
-posisjonen. Fortsett til `records` er tom; vent deretter til neste poll. Ikke
-stopp bare fordi siden inneholder færre enn `pageSize` poster. Ved kontinuerlig
-publisering er det ikke garantert at en tom side nås innen en bestemt tid.
+Konsumenten må behandle alle postene i responsen og fullføre tilhørende
+indekseringer og slettinger før den lagrer `nextChangeId`. Den lagrede verdien
+sendes som `changeId` i neste forespørsel for samme mottaker. Slik bekrefter
+konsumenten at alle poster til og med denne posisjonen er behandlet. Send nye
+forespørsler til `records` er tom, og vent deretter til neste pollingrunde.
+Ikke avslutt runden bare fordi `records` inneholder færre poster enn
+`pageSize`. Ved kontinuerlige endringer er det ikke sikkert at en tom respons
+kommer innen en bestemt tid.
 
 Eksempel på første forespørsel:
 
@@ -87,7 +99,8 @@ Eksempel på første forespørsel:
 }
 ```
 
-Eksempel på en side med en slettemarkør, også mulig ved første oppslag:
+Eksempel på en respons med en slettemarkør. Slettemarkører kan også forekomme
+i den første responsen:
 
 ```json
 {
@@ -104,99 +117,109 @@ Eksempel på en side med en slettemarkør, også mulig ved første oppslag:
 }
 ```
 
-## Oppdaging og levering av slettinger
+## Finne og melde slettinger
 
-En slettemarkør har `deleted: true`, `changeId`, `meldingId`,
-`fiksOrganisasjonId` og `versjon`. Den skal ikke ha `eksponertFor` eller
-`meldingMetadata`. Alle støttede metadata-typer kan slettes. Opprettelser og
-oppdateringer har fullstendig `meldingMetadata` og `eksponertFor`; `deleted` er
-da `false` eller utelatt.
+En slettemarkør inneholder `deleted: true`, `changeId`, `meldingId`,
+`fiksOrganisasjonId` og `versjon`. Den skal ikke inneholde `eksponertFor` eller
+`meldingMetadata`. Alle støttede metadata-typer kan slettes. Ved opprettelser
+og oppdateringer inneholder posten fullstendig `meldingMetadata` og
+`eksponertFor`; `deleted` er da `false` eller utelatt.
 
-Leverandøren kan bruke eksplisitte slettehendelser, eller sammenligne tidligere
-returnerte ID-er med en komplett, autoritativ kildeskanning av samme mottaker og
-kildeomfang. Bare én vellykket, komplett og autoritativ skanning trengs for å
-fastslå fravær. En ufullstendig skanning, tilgangsfeil eller annen kildefeil
-skal aldri tolkes som sletting eller en tom suksessrespons.
+Leverandøren kan bruke eksplisitte slettehendelser eller finne slettinger ved å
+sammenligne tidligere returnerte ID-er med en fullstendig gjennomgang av samme
+mottaker og datagrunnlag. Bare en vellykket og fullstendig gjennomgang kan brukes
+til å fastslå at en post mangler. En ufullstendig gjennomgang, tilgangsfeil
+eller annen kildefeil skal aldri tolkes som sletting eller gi en tom
+suksessrespons.
 
-Ved kilder som leses per år, håndteres år internt hos leverandøren, ikke i
-API-forespørselen. Ved hvert planlagte oppslag må relevante tidligere returnerte
-år og relevante nye år kontrolleres, med mindre pålitelig slettehistorikk gir
-tilsvarende dekning. Samme kildepost og `meldingId` flyttes ikke mellom år.
-Kilder som verken gir pålitelige slettehendelser eller et komplett autoritativt
-grunnlag kan ikke brukes som kilde for denne kontrakten.
+Hvis kildesystemet deler data inn etter år, skal leverandøren håndtere årstallene
+internt. De skal ikke sendes i API-forespørselen. Ved hver planlagte gjennomgang
+må leverandøren kontrollere både tidligere aktuelle år og nye aktuelle år, med
+mindre pålitelig slettehistorikk gir samme dekning. Samme kildepost og
+`meldingId` skal ikke flyttes mellom år. Kilder uten pålitelige slettehendelser
+eller mulighet for en fullstendig gjennomgang kan ikke brukes med denne
+kontrakten.
 
-Leverandøren må ha tilstrekkelig holdbar tidligere tilstand til å oppdage
-slettinger. En markør må kunne returneres igjen med samme `changeId` ved
-gjentakelse med gammelt checkpoint; implementasjonen velger selv hvordan dette
-sikres, for eksempel ved å lagre markøren eller beholde tidligere inventar.
-Markøren beholdes i minst 30 dager **og** til den er bekreftet behandlet av den
-ene logiske konsumenten for mottakeren. En senere endring kan erstatte markøren
-i den returnerte siste tilstanden. Dersom markøren fortsatt er siste tilstand,
-skal den kunne returneres med samme posisjon ved gjentakelse fra et eldre
-checkpoint.
+Leverandøren må lagre nok informasjon til å oppdage slettinger. Hvis
+konsumenten gjentar en forespørsel med en eldre `changeId`, skal leverandøren
+kunne returnere slettemarkøren på nytt med samme `changeId`. Leverandøren
+velger selv hvordan dette sikres, for eksempel ved å lagre slettemarkøren eller
+beholde en oversikt over tidligere poster.
 
-Ved mottakerbytte må leverandøren oppdage at posten ikke lenger tilhører den
-gamle mottakeren og returnere en slettemarkør for gammel ID. Når den nye
-mottakeren oppdages, returneres posten med sin egen ID. Dette kan gi en periode
-der posten ikke er tilgjengelig for den nye mottakeren. Sletting av en mappe
-innebærer ikke automatisk sletting av underposter: hver post som skal slettes,
-må ha sin egen markør.
+Slettemarkøren skal beholdes i minst 30 dager og til den er bekreftet behandlet
+av den ene logiske konsumenten for mottakeren. Hvis posten opprettes igjen,
+returneres den nye tilstanden i stedet for slettemarkøren. Hvis posten fortsatt
+er slettet, skal markøren kunne returneres med samme posisjon når konsumenten
+gjentar en forespørsel med en eldre `changeId`.
+
+Hvis mottakeren endres, må leverandøren oppdage at posten ikke lenger tilhører
+den gamle mottakeren og returnere en slettemarkør for den gamle ID-en. Når den
+nye mottakeren oppdages, returneres posten med sin nye ID. Det kan oppstå en
+periode der posten ennå ikke er tilgjengelig for den nye mottakeren. Sletting av
+en mappe sletter ikke automatisk underpostene. Leverandøren må returnere en
+egen slettemarkør for hver post som skal slettes.
 
 ## Index API og feil
 
-Konsumenten serialiserer hele løp for samme mottaker på tvers av instanser:
-henting av sider, Index-operasjoner og gjentakelser før neste løp. Bruk
-Index API v2 `PUT /innsyn-index/api/v2/indexRequest` for opprettelse og
-oppdatering. `meldingMetadata` serialiseres til UTF-8-JSON og Base64-kodes.
-Maksimalt 5000 meldinger sendes per indekseringsforespørsel.
+Konsumenten skal behandle én mottaker om gangen, også når den kjører på flere
+instanser. Fullfør henting av responser, Index-operasjoner og eventuelle
+gjentakelser før neste pollingrunde for mottakeren. Bruk Index API v2
+`PUT /innsyn-index/api/v2/indexRequest` for opprettelse og oppdatering.
+`meldingMetadata` serialiseres som UTF-8-JSON og kodes med Base64.
+Hver indekseringsforespørsel kan inneholde maksimalt 5000 meldinger.
 
-For sletting brukes den synkrone
-`POST /innsyn-index/api/v1/delete/slettByMeldingId`, med opptil 1000 meldinger.
-Send `fiksOrgId`, `meldingId` og Index API sin `meldingType`, avledet fra
-markørens `versjon` etter avtalt mapping. De kjente mappingene finnes i
-[README](README.md#id-er-ved-indeksering-i-fiks-innsyn). Antall slettede lik 0
-behandles som vellykket; gjentatt sletting er idempotent.
+Bruk det synkrone endepunktet
+`POST /innsyn-index/api/v1/delete/slettByMeldingId` for sletting. Hver
+forespørsel kan inneholde opptil 1000 meldinger. Send `fiksOrgId`, `meldingId`
+og Index API-feltet `meldingType`. Finn `meldingType` fra markørens `versjon`
+ved hjelp av mappingen i [README](README.md#id-er-ved-indeksering-i-fiks-innsyn).
+Hvis API-et bekrefter at ingen poster ble slettet, regnes slettingen likevel
+som vellykket. Gjentatte slettinger skal være trygge.
 
-Index API kan returnere HTTP 200 med `meldingerUtenSamtykke`. I implementasjonen
-blokkeres disse fordi mottakeren er registrert som glemt. Forkast tilhørende
-ventende metadata og fortsett synkroniseringen. Når en identifikator legges til
-som glemt, har Index og Forget ansvar for å slette alle tidligere indekserte
-poster for personen. `meldingerUtenSamtykke` er ikke i seg selv en bekreftelse
-på at slettingen er fullført. Håndtering når en person senere blir tilgjengelig
-igjen er utenfor denne kontrakten.
+Index API kan svare med HTTP 200 og samtidig oppgi meldinger i
+`meldingerUtenSamtykke`. Dette skjer når mottakeren er registrert som glemt.
+Konsumenten skal forkaste ventende metadata for disse meldingene og fortsette
+synkroniseringen. Index og Forget-tjenesten har ansvar for å slette alle
+tidligere indekserte poster når en person registreres som glemt.
+`meldingerUtenSamtykke` bekrefter ikke i seg selv at slettingen er fullført.
+Denne kontrakten beskriver ikke hva som skjer hvis personen senere blir
+tilgjengelig igjen.
 
-En feil under kildeskanning avviser forespørselen og flytter ikke checkpoint.
-Ved feil under indeksering eller sletting beholdes forrige checkpoint; samme
-posisjon kan forespørres igjen, men responsen kan ha endret seg. Ved usikkert
-utfall, for eksempel timeout, gjentas operasjonen
-og synkroniseringen fortsetter; dette innebærer en akseptert risiko for at en
-forsinket eldre Index-operasjon overskriver nyere tilstand. Index API gir ingen
-versjonskontroll som fjerner denne risikoen.
+Hvis kildeskanningen feiler, skal leverandøren avvise forespørselen. Konsumenten
+skal ikke endre sin lagrede `changeId`. Hvis indeksering eller sletting feiler,
+beholder konsumenten den forrige `changeId`-verdien. Den kan da sende
+forespørselen på nytt, men responsen kan ha endret seg. Hvis utfallet er
+usikkert, for eksempel ved tidsavbrudd, skal konsumenten prøve operasjonen på
+nytt og fortsette synkroniseringen. En forsinket Index-operasjon kan da
+overskrive en nyere tilstand. Denne risikoen kan ikke fjernes fordi Index API
+ikke støtter versjonskontroll.
 
-Leverandøren skal oppdage tap av nødvendig synkroniseringstilstand. Hvis mottatt
-`changeId` ikke kan brukes på grunn av tilstandstapet, skal API-et returnere
-`409 / META-0011` i stedet for et ufullstendig svar. Konsumenten beholder sin
-oversikt over indekserte ID-er og starter
-en separat, holdbar gjenoppretting med `changeId: 0`. For hver side lagres
-siste observerte tilstand per ID holdbart, og sidens Index-operasjoner
-behandles før gjenopprettingens sideposisjon lagres og sendes. Håndter avbrudd
-slik at ingen ufullførte Index-operasjoner hoppes over. Gjenopprettingen skal
-kunne fortsette uten å miste grunnlaget, og et slikt sidecheckpoint betyr ikke
-at gjenoppretting er fullført.
+Leverandøren må oppdage hvis den mister synkroniseringstilstanden som trengs
+for å bruke mottatt `changeId`. I så fall skal API-et svare med
+`409 / META-0011`, ikke med ufullstendige data. Konsumenten beholder oversikten
+over ID-ene som allerede er indeksert og starter en separat gjenoppretting med
+`changeId: 0`. For hver respons lagrer konsumenten den nyeste tilstanden den har
+mottatt for hver ID. Den må fullføre alle Index-operasjonene for responsen før
+den sender neste forespørsel med gjenopprettingens `nextChangeId`.
+Gjenopprettingen må kunne fortsette etter et avbrudd uten at mottatte data går
+tapt. At `nextChangeId` er lagret, betyr ikke at gjenopprettingen er fullført.
 
-Først når en tom side er nådd, sammenlignes den siste observerte tilstanden per
-ID med den opprinnelige indeksoversikten. En senere slettemarkør fjerner ID-en
-fra grunnlaget, og en senere opprettelse legger den til igjen. Fjern bare poster
-som er bekreftet manglende i det komplette grunnlaget. Marker gjenopprettingen
-som fullført og ta posisjonen i bruk for normal polling først etter at
-sammenligningen og alle tilhørende Index-operasjoner er fullført. De uavhengige
-sidene er ikke et fast øyeblikksbilde; senere endringer fanges opp ved fortsatt polling.
-Endringer som publiseres etter den tomme responsen kan gi midlertidig utdatert
-indeks frem til neste poll.
-En tom respons eller en feilrespons er ikke i seg selv grunnlag for sletting.
+Når konsumenten mottar en respons med tom `records`-liste, sammenligner den
+tilstandene den har mottatt med oversikten over poster som var indeksert før
+gjenopprettingen. En slettemarkør fjerner ID-en fra oversikten over mottatte
+poster, mens en senere opprettelse legger den til. Konsumenten skal bare slette
+poster som mangler i den fullstendige oversikten fra gjenopprettingen.
+Gjenopprettingen er fullført først når sammenligningen og alle tilhørende
+Index-operasjoner er fullført. Først da kan konsumenten begynne vanlig polling
+fra den lagrede posisjonen.
 
-Autentisering og autorisasjon avtales separat og håndheves på alle sider. Bruk
-TLS og returner `Cache-Control: no-store` på 200-responser; ikke logg
-identifikatorer eller metadata.
-Antall og lagringstid for lagrede oppslag, ID-er og markører skal
-håndteres etter gjeldende tilgangs- og personvernkrav.
+Forespørslene under gjenoppretting er ikke del av samme øyeblikksbilde.
+Endringer som skjer etter at konsumenten har mottatt en tom respons, blir
+fanget opp i neste pollingrunde. Derfor kan indeksen være midlertidig utdatert.
+En tom respons eller en feilrespons er aldri alene grunnlag for å slette poster.
+
+Autentisering og autorisasjon avtales separat, men skal håndheves for hver
+forespørsel. Bruk TLS, og returner `Cache-Control: no-store` på alle 200-svar.
+Ikke logg identifikatorer eller metadata. Håndter lagring og lagringstid for
+forespørsler, ID-er og slettemarkører i tråd med gjeldende tilgangs- og
+personvernkrav.
