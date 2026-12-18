@@ -1,0 +1,577 @@
+openapi: 3.1.0
+info:
+  title: min-kommune-data-provider Polling API
+  version: v1
+  description: |
+    Denne API-spesifikasjonen kan implementeres av dataleverandører som vil
+    tilby data til Min kommune. Den beskriver hvordan Min kommune henter
+    gjeldende metadata for kjente fødselsnumre (inkludert D-numre) og
+    organisasjonsnumre. Hver identifikator kan ha flere poster. Konsumenten
+    oppretter, oppdaterer eller sletter poster. Sletting meldes eksplisitt.
+    Domain-strukturer er definert av de publiserte skjemaene som metadata
+    refererer til.
+
+    Forespørselen bruker eksponertFor. D-nummer
+    sendes som FODSELSNUMMER og behandles på samme måte som fødselsnummer.
+    Beskrivelser og veiledning er på norsk.
+
+    Hver post inneholder meldingId, fiksOrganisasjonId, versjon(type data) og changeId.
+    Opprettelser og oppdateringer inneholder også eksponertFor og meldingMetadata;
+    slettemarkører har deleted: true og utelater meldingMetadata.
+    er et rått JSON-objekt, mens versjon identifiserer forretningsskjemaet. Kjente
+    domain-skjemaer peker til de publiserte JSON Schema-ID-ene. Nye typer
+    krever at skjemaet legges til i kontrakten.
+
+    Hvert oppslag gjelder nøyaktig én identifikator. Posisjoner er int64 og
+    ordnes per mottaker og tilgangskontekst. Se POLLING-REGLER.md for normative
+    krav til leverandør, konsument, sletting og gjenoppretting.
+
+    Autentisering, autorisasjon og tenantavgrensning må avtales og implementeres
+    før bruk.
+  contact:
+    name: Fiks brukerstøtte
+    url: https://www.ks.no/fagomrader/digitalisering/utviklingsprosjekter
+    email: fiks@ksdigital.no
+servers:
+  - url: https://{hostname}
+    description: Produksjon; eksempelvert erstattes ved integrasjon.
+    variables:
+      hostname:
+        default: api.provider.example
+        description: Leverandørens avtalte produksjonsvert.
+  - url: https://{hostname}
+    description: Test; eksempelvert erstattes ved integrasjon.
+    variables:
+      hostname:
+        default: api.test.provider.example
+        description: Leverandørens avtalte testvert.
+tags:
+  - name: metadata
+    description: Lesing av metadata for kjente identifikatorer.
+paths:
+  /api/v1/metadata/queries:
+    post:
+      tags: [metadata]
+      operationId: getMetadataChanges
+      summary: Hent metadata for én kjent identifikator
+      description: |
+        Lesende operasjon uten forretningsmessige sideeffekter. Personidentifikatorer
+        sendes i kroppen, ikke i URL. Hver forespørsel inneholder én eksponertFor
+        og en changeId. Bruk 0 ved første oppslag eller gjenoppretting; bruk
+        deretter den sist behandlede nextChangeId. En valgfri pageSize begrenser
+        ønsket sidestørrelse.
+
+        Returner siste tilstand per post med changeId større enn forespurt
+        posisjon, inkludert slettemarkører. Ved changeId 0 er alle gjeldende
+        poster og eventuelle bevarte slettemarkører tilgjengelige over sider.
+        Mellomliggende endringer returneres ikke.
+
+        Posisjoner ordnes per mottaker og tilgangskontekst. Leverandøren skal
+        publisere komplette, lukkede grupper: ingen senere synlig endring kan
+        få changeId mindre enn eller lik en publisert posisjon. En rå klokke
+        eller en sekvens tildelt før commit gir ikke garantien alene.
+
+        Hver respons beregnes fra ett konsistent sett publiserte tilstander og
+        er en selvstendig side, sortert stigende etter (changeId, meldingId),
+        med leksikografisk UTF-8-byteorden for meldingId.
+        Velg de første pageSize postene, eller alle hvis færre finnes, og ta
+        med hele gruppen med siste valgte changeId, også utover 1000 poster.
+        Samme meldingId returneres høyst én gang per side, men kan forekomme
+        igjen på en senere side etter en ny endring. Det finnes ikke et fast
+        øyeblikksbilde over flere forespørsler; nye endringer kan bli synlige
+        mellom sidene og ved gjentakelse.
+
+        Hver side har nextChangeId lik siste postens changeId, eller forespurt
+        changeId ved tomt resultat. Konsumenten behandler hele siden og alle
+        tilhørende Index-operasjoner før nextChangeId lagres og brukes i neste
+        forespørsel. Fortsett til records er tom; vent deretter til neste poll.
+        En senere forespørsel med changeId bekrefter holdbar behandling frem til
+        denne posisjonen for mottakeren.
+
+        Manglende tilgang, ufullstendig kildeskanning eller leverandørfeil skal
+        ikke oversettes til en tom suksessrespons. Tapt nødvendig
+        synkroniseringstilstand skal gi 409 / META-0011.
+        En tom respons eller fravær av poster er ikke i seg selv en sletteinstruks.
+      parameters: []
+      requestBody:
+        required: true
+        description: Oppslag for én mottaker fra en eksklusiv endringsposisjon.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MetadataRequest'
+            examples:
+              singleLookup:
+                summary: Første oppslag for én mottaker
+                value:
+                  eksponertFor:
+                    identifikatorType: FODSELSNUMMER
+                    verdi: '00000000000'
+                  changeId: 0
+              incremental:
+                summary: Inkrementelt oppslag etter posisjon 40
+                value:
+                  eksponertFor:
+                    identifikatorType: FODSELSNUMMER
+                    verdi: '00000000000'
+                  changeId: 40
+                  pageSize: 100
+      responses:
+        '200':
+          description: |
+            En selvstendig side. En tom samling betyr at ingen flere endringer
+            er tilgjengelige nå.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MetadataResponse'
+              examples:
+                intermediatePage:
+                  summary: Første side med pageSize 1; neste forespørsel bruker changeId 41
+                  value:
+                    records:
+                      - meldingId: 5086321f-5063-5d64-a825-a6838d8b2517
+                        fiksOrganisasjonId: 22222222-2222-4222-8222-222222222222
+                        eksponertFor:
+                          identifikatorType: FODSELSNUMMER
+                          verdi: '00000000000'
+                        changeId: 41
+                        versjon: FAKTURA_V1
+                        meldingMetadata:
+                          tittel: Første faktura
+                          fakturaDato: '2026-11-01'
+                          forfallDato: '2026-12-01'
+                          fakturaMottaker: Eksempelmottaker
+                          betalesTil: Eksempelkommune
+                          belop: 100
+                          status: IKKE_BETALT
+                    nextChangeId: 41
+                finalPage:
+                  summary: Neste side etter changeId 41
+                  value:
+                    records:
+                      - meldingId: 2b8a52a3-b982-5b58-b750-163791f4889a
+                        fiksOrganisasjonId: 22222222-2222-4222-8222-222222222222
+                        eksponertFor:
+                          identifikatorType: FODSELSNUMMER
+                          verdi: '00000000000'
+                        changeId: 42
+                        versjon: FAKTURA_V1
+                        meldingMetadata:
+                          tittel: Andre faktura
+                          fakturaDato: '2026-11-01'
+                          forfallDato: '2026-12-01'
+                          fakturaMottaker: Eksempelmottaker
+                          betalesTil: Eksempelkommune
+                          belop: 200
+                          status: IKKE_BETALT
+                    nextChangeId: 42
+                deleted:
+                  summary: Inkrementelt oppslag med sletting
+                  value:
+                    records:
+                      - changeId: 43
+                        meldingId: 5086321f-5063-5d64-a825-a6838d8b2517
+                        fiksOrganisasjonId: 22222222-2222-4222-8222-222222222222
+                        versjon: FAKTURA_V1
+                        deleted: true
+                    nextChangeId: 43
+                equalPositionGroup:
+                  summary: pageSize 1 gir to slettemarkører med samme changeId
+                  value:
+                    records:
+                      - changeId: 44
+                        meldingId: 2b8a52a3-b982-5b58-b750-163791f4889a
+                        fiksOrganisasjonId: 22222222-2222-4222-8222-222222222222
+                        versjon: MAPPE_V1
+                        deleted: true
+                      - changeId: 44
+                        meldingId: 5086321f-5063-5d64-a825-a6838d8b2517
+                        fiksOrganisasjonId: 22222222-2222-4222-8222-222222222222
+                        versjon: FAKTURA_V1
+                        deleted: true
+                    nextChangeId: 44
+                emptyAfterChanges:
+                  summary: Ingen flere tilgjengelige endringer etter posisjon 42
+                  value:
+                    records: []
+                    nextChangeId: 42
+                emptyInitial:
+                  summary: Første oppslag uten poster; ikke en sletteinstruks
+                  value:
+                    records: []
+                    nextChangeId: 0
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/ResetRequired'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+components:
+  headers:
+    NoStore:
+      description: Obligatorisk på 200-responsen; svaret skal ikke lagres i cache.
+      required: true
+      schema:
+        type: string
+        const: no-store
+    RetryAfter:
+      description: |
+        Obligatorisk på 429 og 503. Antall hele sekunder konsumenten minst skal
+        vente før nytt forsøk, i henhold til Retry-After sin delay-seconds-form.
+      required: true
+      schema:
+        type: string
+        pattern: '^[0-9]+$'
+        examples: ['30']
+  schemas:
+    MetadataRequest:
+      type: object
+      additionalProperties: false
+      description: Én mottaker og en eksklusiv endringsposisjon.
+      required: [eksponertFor, changeId]
+      properties:
+        eksponertFor:
+          $ref: '#/components/schemas/PollingEksponertFor'
+        changeId:
+          $ref: '#/components/schemas/ChangeId'
+          description: |
+            Eksklusiv posisjon for mottakeren og tilgangskonteksten. Bruk 0
+            første gang; deretter brukes sist behandlede nextChangeId. En senere
+            forespørsel med posisjonen bekrefter holdbar behandling til og med
+            denne posisjonen.
+        pageSize:
+          type: integer
+          description: |
+            Ønsket antall poster per side. Hele siste changeId-gruppe tas med,
+            også når dette overstiger 1000. Alle leverandører støtter 1–1000.
+          minimum: 1
+          maximum: 1000
+          default: 100
+    PollingEksponertFor:
+      description: |
+        Oppslagsmottaker i Index API-format. D-numre sendes med
+        identifikatorType FODSELSNUMMER og behandles på samme måte som
+        fødselsnumre. Mønstrene validerer antall sifre, ikke tildeling,
+        kontrollsifre eller fødselsdato.
+      allOf:
+        - $ref: '#/components/schemas/EksponertFor'
+        - properties:
+            identifikatorType:
+              enum: [FODSELSNUMMER, ORGANISASJONSNUMMER]
+        - if:
+            properties:
+              identifikatorType:
+                const: ORGANISASJONSNUMMER
+          then:
+            properties:
+              verdi:
+                pattern: '^[0-9]{9}$'
+          else:
+            properties:
+              verdi:
+                pattern: '^[0-9]{11}$'
+    ChangeId:
+      type: integer
+      format: int64
+      minimum: 0
+      maximum: 9223372036854775807
+      description: |
+        Ikke-negativ posisjon innen én mottaker og tilgangskontekst. 0 er
+        startposisjonen; reelle endringer har positiv verdi. Kan være et
+        sekvensnummer eller et heltallstidsstempel med avtalt enhet. Klienten
+        må bevare alle 64 bit uten avrunding, også ved JSON-parsing.
+      examples: [0, 42, 1700000000000]
+    MetadataResponse:
+      type: object
+      additionalProperties: false
+      description: Én selvstendig side for den forespurte mottakeren.
+      required: [records, nextChangeId]
+      properties:
+        records:
+          type: array
+          description: Siste tilstand per post med komplett changeId-gruppe; tom når ingen flere endringer er tilgjengelige nå.
+          items:
+            $ref: '#/components/schemas/MetadataRecord'
+        nextChangeId:
+          $ref: '#/components/schemas/ChangeId'
+          description: |
+            Siste posts changeId. Ved tomt resultat returneres forespurt
+            changeId uendret. Lagres først etter at hele siden og alle dens
+            Index-operasjoner er behandlet.
+    MetadataRecord:
+      type: object
+      additionalProperties: false
+      description: |
+        Siste tilstand for en post på denne siden: fullstendig metadata eller
+        en eksplisitt slettemarkør. Ingen delvise oppdateringer.
+      externalDocs:
+        description: Målkontrakt for indeksering; se IndexMeldingV2.
+        url: https://developers.fiks.ks.no/api/innsyn-index-api-v2.json
+      required:
+        - meldingId
+        - fiksOrganisasjonId
+        - changeId
+        - versjon
+      properties:
+        meldingId:
+          type: string
+          format: uuid
+          description: |
+            Globalt unik, stabil UUID for kombinasjonen av kildepost og mottaker.
+            Ulike mottakere får ulike ID-er. Samme par beholder ID-en ved
+            oppdatering, sletting, eventuell gjenoppretting og gjentatte oppslag.
+            fiksOrganisasjonId og meldingstype skal ikke endres for samme ID.
+        fiksOrganisasjonId:
+          type: string
+          format: uuid
+          description: |
+            UUID for Fiks-organisasjonen som er ansvarlig for indekseringen.
+            Dette er ikke organisasjonsnummeret i forespørselens eksponertFor
+            og skal ikke avledes fra mottakerens identifikator.
+        eksponertFor:
+          $ref: '#/components/schemas/PollingEksponertFor'
+          description: Samme mottaker som i forespørselen, i Index API v2-format; utelates ved sletting.
+        changeId:
+          $ref: '#/components/schemas/ChangeId'
+          minimum: 1
+          description: |
+            Sikker publiseringsposisjon for denne tilstanden innen mottakerens
+            strøm. Ved oppdaget sletting brukes publiseringsposisjonen, ikke et
+            eventuelt eldre slettetidspunkt i kilden. Ulike poster kan dele posisjon.
+            Ny publisert tilstand for samme meldingId skal ha høyere posisjon.
+        deleted:
+          type: boolean
+          default: false
+          description: |
+            true er en eksplisitt slettemarkør. false eller utelatt betyr
+            opprettelse/oppdatering. Slettemarkøren skal ikke inneholde
+            eksponertFor eller meldingMetadata.
+        versjon:
+          type: string
+          minLength: 1
+          description: |
+            Type og versjon for metadata, med samme verdi som klienten sender i
+            Index API-feltet versjon. Verdien identifiserer det domain-skjemaet
+            metadata følger. Listen viser kjente domain-typer; andre verdier er
+            tillatt, men må støttes av Index API før indeksering.
+          anyOf:
+            - enum:
+                - FAKTURA_V1
+                - MAPPE_V1
+                - JOURNALPOST_V1
+                - BARNEVERN_MAPPE_V1
+                - BARNEVERN_JOURNALPOST_V1
+                - INNSENDT_SKJEMA_V1
+                - SKJEMAKLADD_V1
+            - type: string
+        meldingMetadata:
+          $ref: '#/components/schemas/DomainMetadata'
+          description: |
+            Fullstendig JSON-objekt for denne posten, ikke Base64. Skal følge
+            domain-skjemaet som identifiseres av versjon. Klienten serialiserer
+            objektet som UTF-8-JSON og Base64-koder det til Index API v2-strengen.
+            Objektet erstatter forrige meldingMetadata for samme meldingId;
+            manglende felter beholdes ikke.
+      oneOf:
+        - description: Opprettelse eller oppdatering.
+          required: [eksponertFor, meldingMetadata]
+          properties:
+            deleted:
+              const: false
+        - description: Sletting for enhver støttet metadata-type.
+          required: [deleted]
+          properties:
+            deleted:
+              const: true
+          not:
+            anyOf:
+              - required: [eksponertFor]
+              - required: [meldingMetadata]
+    EksponertFor:
+      type: object
+      additionalProperties: false
+      description: Mottakeridentifikator i formatet som brukes av Innsyn Index API v2.
+      required: [identifikatorType, verdi]
+      properties:
+        identifikatorType:
+          type: string
+          description: Identifikatortype fra Index API v2.
+          enum: [ORGANISASJONSNUMMER, FODSELSNUMMER, MATRIKKELNUMMER, OFFENTLIG]
+        verdi:
+          type: string
+          minLength: 1
+          description: Mottakerens identifikator, bevart som streng.
+    DomainMetadata:
+      description: |
+        Metadata følger ett av de publiserte domain-skjemaene under. versjon
+        identifiserer det valgte skjemaet. Skjemaene er eksterne JSON Schema
+        2019-09-dokumenter med egne relative referanser.
+      oneOf:
+        - $ref: https://api.fiks.ks.no/innsyn/schema/domain/faktura.v1.json
+        - $ref: https://api.fiks.ks.no/innsyn/schema/domain/mappe/mappe.v1.json
+        - $ref: https://api.fiks.ks.no/innsyn/schema/domain/barnevern/mappe.v1.json
+        - $ref: https://api.fiks.ks.no/innsyn/schema/domain/mappe/journalpost.v1.json
+        - $ref: https://api.fiks.ks.no/innsyn/schema/domain/barnevern/journalpost.v1.json
+        - $ref: https://api.fiks.ks.no/innsyn/schema/domain/innsendt.skjema.v1.json
+        - $ref: https://api.fiks.ks.no/innsyn/schema/domain/skjema.kladd.v1.json
+    FiksErrorMessage:
+      type: object
+      description: |
+        Lokal kopi av Fiks ErrorMessage slik at dokumentet er selvstendig.
+        originalPath bruker OpenAPI 3.1-syntaks for streng eller null.
+      externalDocs:
+        description: Kilde for den innebygde feilmodellen; ikke en skjemaavhengighet.
+        url: https://developers.fiks.ks.no/api/fiks-common.json#/components/schemas/ErrorMessage
+      properties:
+        timestamp:
+          type: integer
+          format: int64
+          description: Feiltidspunkt som millisekunder siden Unix-epoch.
+        status:
+          type: integer
+          format: int32
+          description: HTTP-statuskode.
+        error:
+          type: string
+          description: Standardtekst for HTTP-statuskoden.
+        errorId:
+          type: string
+          format: uuid
+          description: Unik feilidentifikator for sporing.
+        path:
+          type: string
+          description: Forespørselsstien der feilen oppstod.
+        originalPath:
+          type: [string, 'null']
+          description: Opprinnelig sti før intern feilhåndtering; kan utelates eller være null.
+        message:
+          type: string
+          description: Menneskelesbar forklaring av feilen.
+        errorCode:
+          type: string
+          pattern: '^[A-Z]{1,10}-[0-9]{4}$'
+          description: Maskinlesbar kode med applikasjonsprefiks og fire sifre.
+        errorJson:
+          type: string
+          deprecated: true
+          description: Eldre JSON-kodet feilinformasjon; nye tjenester bruker errorDetails.
+        errorDetails:
+          type: object
+          additionalProperties: true
+          description: Maskinlesbare detaljer avhengig av errorCode.
+    ErrorResponse:
+      description: |
+        Felles Fiks-feil med obligatorisk status, message og errorCode.
+        Meldinger og detaljer skal ikke inneholde personidentifikatorer,
+        eller metadata. Fiks-feilmodellen er innebygd; alle
+        skjemareferanser kan løses uten tilgang til andre dokumenter.
+      allOf:
+        - $ref: '#/components/schemas/FiksErrorMessage'
+        - type: object
+          required: [status, message, errorCode]
+          properties:
+            status:
+              type: integer
+              description: Samme statuskode som HTTP-svaret.
+              enum: [400, 401, 403, 409, 500, 503]
+            message:
+              type: string
+              minLength: 1
+              description: Menneskelesbar forklaring uten sensitive verdier.
+            errorCode:
+              type: string
+              description: |
+                META-0001 ugyldig input; META-0003 ikke autentisert; META-0004 ingen tilgang;
+                META-0009 intern feil; META-0010 midlertidig utilgjengelig;
+                META-0011 nødvendig synkroniseringstilstand er tapt.
+              enum:
+                - META-0001
+                - META-0003
+                - META-0004
+                - META-0009
+                - META-0010
+                - META-0011
+            errorDetails:
+              type: object
+              description: Maskinlesbare detaljer uten sensitive verdier.
+  responses:
+    BadRequest:
+      description: |
+        META-0001 ved ugyldig input eller ugyldig changeId. Ingen delresultater.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Unauthorized:
+      description: |
+        META-0003. Autentisering mangler eller er ugyldig.
+      headers:
+        WWW-Authenticate:
+          description: Obligatorisk challenge i henhold til avtalt autentiseringsprofil.
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Forbidden:
+      description: |
+        META-0004. Konsumenten er autentisert, men har ikke tilgang til den
+        forespurte mottakeren eller tilgangskonteksten. Avvis forespørselen uten
+        å røpe om mottakeren finnes eller har poster. Konsumenten skal ikke
+        flytte sin changeId.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    ResetRequired:
+      description: |
+        META-0011. Hvis leverandøren ikke kan bruke mottatt changeId fordi
+        synkroniseringstilstanden er tapt, skal API-et returnere 409 i stedet
+        for et ufullstendig svar. Leverandøren må oppdage tap av tilstand.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            reset:
+              value:
+                status: 409
+                message: Leverandøren har mistet nødvendig synkroniseringstilstand.
+                errorCode: META-0011
+    TooManyRequests:
+      description: For mange forespørsler. Svaret har ingen kropp. Vent minst Retry-After og prøv samme forespørsel igjen.
+      headers:
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
+    InternalServerError:
+      description: META-0009. Serverfeil. Prøv igjen senere.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    ServiceUnavailable:
+      description: |
+        META-0010. Leverandøren kan midlertidig ikke levere et konsistent
+        resultatsett. Vent minst Retry-After og prøv samme forespørsel igjen.
+      headers:
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
