@@ -127,12 +127,16 @@ Eksempel: med `pageSize=2` og posisjonene `41, 42, 42, 42, 43` returneres
 `afterChangeId=42` starter på `43`. Med én gruppe på 150 oppføringer og
 `pageSize=100` returneres alle 150 i samme respons.
 
-**En tidsstempelgruppe må være komplett og lukket før den blir synlig.**
-Ingen senere commit kan fylle på en publisert gruppe eller publiseres med en
-lavere posisjon. En rå veggklokke eller en sekvens tildelt før commit gir ikke
-denne garantien alene: leverandøren må vente på uavklarte transaksjoner og ha
-en sikker publiseringsgrense. Åpne grupper holdes tilbake. Klokkejustering og
-omstart må heller ikke gi nye endringer bak en allerede publisert grense.
+`changeId` skal stige innenfor loggens tilgangskontekst. Flere endringer kan ha
+samme `changeId`. Alle endringene med denne verdien skal være tilgjengelige før
+noen av dem returneres, og de skal returneres samlet. Endringer som blir
+tilgjengelige senere, skal ha en høyere `changeId` enn verdiene som allerede er
+gjort tilgjengelige.
+
+Leverandøren må også håndtere forsinkede transaksjoner, justering av klokken og
+omstart. Relevante transaksjoner må være avklart før endringene gjøres
+tilgjengelige. Å bruke klokkeslett alene er ikke nok. Det er heller ikke nok å
+tildele et sekvensnummer før transaksjonen er bekreftet.
 
 Bevar en entydig, stabil intern rekkefølge ved like posisjoner. Ikke dedupliser
 på `changeId` alene; det ville forkastet andre oppføringer i samme gruppe.
@@ -276,8 +280,7 @@ autorisasjon, stabile tilgangskontekster og håndtering av endrede rettigheter.
 En endring i tilgang som gjør tidligere skjulte poster synlige kan kreve fullt
 oppslag selv om postene ikke har nye endringstidspunkter.
 
-Bruk TLS. Polling API skal returnere `Cache-Control: no-store` på 200-responser.
-Changelog API krever dette på alle svar, også feil.
+Bruk TLS. Begge API-ene skal returnere `Cache-Control: no-store` på 200-responser.
 Unngå logging av forespørsels-/responskropper, numre og metadata, også i proxyer
 og sporingsverktøy. POST alene hindrer ikke logging. Autoriser hver forespørsel
 på nytt, og avvis uautorisert utvalg samlet uten å røpe hvilke numre som finnes.
