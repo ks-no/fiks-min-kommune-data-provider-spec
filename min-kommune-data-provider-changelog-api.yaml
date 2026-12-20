@@ -3,111 +3,89 @@ info:
   title: min-kommune-data-provider Changelog API
   version: v1
   description: |
-    Denne API-spesifikasjonen kan implementeres av dataleverandører som vil
-    tilby data til Min kommune. API-et passer for leverandører med en
-    endringslogg der nye endringer legges til uten å endre tidligere oppføringer.
-    Min kommune henter endringene uten å sende mottakerens identifikator.
+    Min kommune henter endringer i metadata fra leverandørens logg uten å
+    sende mottakerens identifikator. Leverandøren legger til oppføringer uten
+    å endre tidligere oppføringer.
 
-    Hver oppføring inneholder changeId, meldingId, fiksOrganisasjonId og versjon.
-    Ved opprettelse og oppdatering inneholder den også eksponertFor og
-    meldingMetadata. En slettemarkør har deleted: true og utelater begge.
-    D-nummer sendes som FODSELSNUMMER og behandles på samme måte som fødselsnummer.
+    Oppføringer for opprettelse og oppdatering har `eksponertFor` og
+    `meldingMetadata`. En slettemarkør har `deleted: true` og ingen av disse
+    feltene. `meldingMetadata` følger skjemaet angitt i `versjon`. Legg
+    skjemaet for nye metadatatyper til i spesifikasjonen.
 
-    meldingMetadata er et JSON-objekt som følger skjemaet angitt av versjon.
-    Nye typer krever at skjemaet legges til i spesifikasjonen. Konsumenten
-    serialiserer objektet som UTF-8-JSON og Base64-koder det før indeksering.
-
-    changeId er en int64-verdi som angir endringens plassering i loggen. Flere
-    endringer kan ha samme changeId og skal returneres samlet. En respons kan
-    derfor inneholde flere oppføringer enn ønsket.
-
-    Autentisering, autorisasjon og tenantavgrensning må avtales og implementeres
-    før bruk. Manglende securitySchemes betyr ikke at API-et er offentlig.
+    API-et er ikke offentlig selv om spesifikasjonen mangler `securitySchemes`.
+    Avtal og innfør regler for autentisering, tilgangskontroll og skille
+    mellom kunders data før du bruker API-et.
   contact:
     name: Fiks brukerstøtte
     url: https://www.ks.no/fagomrader/digitalisering/utviklingsprosjekter
     email: fiks@ksdigital.no
 servers:
   - url: https://{hostname}
-    description: Produksjon; eksempelvert erstattes ved integrasjon.
+    description: Produksjon. Bruk leverandørens avtalte vert.
     variables:
       hostname:
         default: api.provider.example
         description: Leverandørens avtalte produksjonsvert.
   - url: https://{hostname}
-    description: Test; eksempelvert erstattes ved integrasjon.
+    description: Test. Bruk leverandørens avtalte vert.
     variables:
       hostname:
         default: api.test.provider.example
         description: Leverandørens avtalte testvert.
 tags:
   - name: changelog
-    description: Sekvensiell lesing av publiserte metadataendringer.
+    description: Endringer i metadata, i loggens rekkefølge
 paths:
   /api/v1/metadata/changes:
     get:
       tags: [changelog]
       operationId: getMetadataChangelog
-      summary: Hent metadataendringer etter en lagret endringsposisjon
+      summary: Hent endringer etter en posisjon i loggen
       description: |
-        Bruk afterChangeId for å hente endringer etter en lagret posisjon.
-        Parameteren er valgfri. Uten den brukes 0, som betyr starten på loggen,
-        ikke starten på historikken som fortsatt er lagret. Hvis nødvendig
-        historikk er slettet, skal leverandøren returnere 410. Forespørselen
-        har verken mottakerfilter eller innhold i forespørselskroppen.
+        Henter oppføringer med `changeId` høyere enn `afterChangeId`.
+        Uten `afterChangeId` starter oppslaget ved `0`, starten av loggen.
+        Det er ikke nødvendigvis starten av historikken som er lagret.
+        API-et svarer med `410` hvis nødvendig historikk er slettet.
+        Forespørselen har ingen kropp eller mottakerfilter. Ukjente eller
+        gjentatte URL-parametre gir `400`.
 
-        Returner oppføringene med changeId større enn afterChangeId, sortert
-        stigende etter changeId. Velg de første pageSize oppføringene, eller
-        alle hvis det finnes færre. Ta også med alle oppføringer som har samme
-        changeId som den siste valgte oppføringen. Ikke ta med oppføringer med
-        høyere changeId etter denne gruppen. Ikke hopp over oppføringer.
-        Responsen kan inneholde flere enn 1000 oppføringer. Det er ingen fast
-        øvre grense for hvor mange oppføringer en respons kan inneholde.
+        **Leverandøren:** Sorter etter `changeId`, laveste først. Velg de første `pageSize`
+        oppføringene, eller alle hvis det er færre. Ta med resten av gruppen
+        med samme `changeId` som den siste valgte oppføringen. Ikke hopp over
+        oppføringer. Stopp etter gruppen. Det er ingen fast grense for hvor
+        mange oppføringer siden kan ha. Svar med en feil hvis API-et ikke kan
+        levere hele gruppen. Ikke gi et ufullstendig resultat eller en høyere
+        posisjon.
 
-        changeId skal stige innenfor loggens tilgangskontekst. Flere endringer
-        kan ha samme changeId. Alle endringene med denne verdien skal være
-        tilgjengelige før noen av dem returneres. De skal returneres samlet i
-        samme respons. Endringer som blir tilgjengelige senere, skal ha en
-        høyere changeId enn verdiene som allerede er gjort tilgjengelige.
-        Leverandøren må oppfylle dette også ved forsinkede transaksjoner,
-        justering av klokken og omstart. Klokkeslett alene er ikke nok.
-        Det er heller ikke nok å tildele et sekvensnummer før transaksjonen er
-        bekreftet.
+        Nye endringer skal ha høyere `changeId` enn posisjonene som allerede
+        er synlige i samme tilgangskontekst. Gjør alle oppføringer med samme
+        `changeId` tilgjengelige samtidig. Gi dem på samme side. Kravene
+        gjelder også ved forsinkede transaksjoner, justering av klokken og
+        omstart. Klokkeslett alene er ikke nok. Det er heller ikke nok å
+        tildele sekvensnummer før transaksjonen er bekreftet.
 
-        Oppføringene i loggen kan ikke endres. Leverandøren skal bevare
-        rekkefølgen mellom oppføringer med samme changeId, også ved gjentakelse.
-        Flere endringer av samme post returneres hver for seg. Konsumenten skal
-        ikke fjerne oppføringer bare fordi de har samme changeId.
-        Opprettelser og oppdateringer inneholder fullstendig meldingMetadata.
-        Slettinger har en egen oppføring med deleted: true.
+        Behold innhold og rekkefølge i tidligere oppføringer så lenge
+        historikken er lagret. Gi hver endring av samme post som en egen
+        oppføring. Opprettelser og oppdateringer har hele `meldingMetadata`.
+        Slettemarkører har `deleted: true`. Hvert svar er en ny side.
+        Nye oppføringer kan bli synlige mellom forespørsler eller ved nye forsøk.
 
-        Hver respons er en selvstendig lesing. Flere forespørsler utgjør ikke
-        ett fast øyeblikksbilde. Nye endringer kan bli tilgjengelige mellom
-        forespørslene og ved gjentakelse. Tidligere publiserte oppføringer og
-        rekkefølgen deres skal ikke endres i perioden historikken beholdes.
+        **Klienten:** Ikke forkast oppføringer bare fordi de har samme
+        `changeId`. Behandle hele siden slik at resultatet ikke går tapt ved avbrudd.
+        Lagre deretter `nextChangeId`, som er `changeId` for siste oppføring.
+        Bruk verdien som `afterChangeId` i neste forespørsel. Når `changes`
+        er tom, er `nextChangeId` lik `afterChangeId` eller `0` hvis du ikke
+        sendte parameteren. Vent da til neste pollingrunde.
 
-        nextChangeId er changeId for den siste returnerte oppføringen. Når
-        changes er tom, returneres forespørselens afterChangeId eller 0 hvis
-        parameteren er utelatt. Konsumenten skal behandle hele responsen
-        holdbart før nextChangeId lagres. Bruk verdien som afterChangeId i neste
-        forespørsel. Fortsett til changes er tom, og vent til neste pollingrunde.
-        Ukjente eller gjentatte query-parametre gir 400.
-
-        Hvis leverandøren ikke kan returnere alle oppføringene med samme
-        changeId, skal API-et returnere en feil. Det skal ikke returnere et
-        ufullstendig resultat eller en høyere endringsposisjon.
-
-        Henting fra starten av loggen gir ikke nødvendigvis en fullstendig
-        oversikt over poster som fantes før loggen ble opprettet. For første
-        synkronisering og ved utløpt historikk kreves derfor et avtalt grunnlag
-        med tilhørende endringsposisjon, eller en fullstendig logg som inneholder
-        opprettelsen av alle relevante poster.
+        Ved oppstart eller utløpt historikk trenger du en logg som
+        inneholder alle relevante opprettelser, eller en avtalt oversikt
+        over gjeldende poster med en tilhørende posisjon i loggen.
       parameters:
         - $ref: '#/components/parameters/AfterChangeId'
         - $ref: '#/components/parameters/PageSize'
       responses:
         '200':
-          description: Endringer og posisjonen som brukes i neste forespørsel.
+          description: Endringer og posisjonen for neste forespørsel.
           headers:
             Cache-Control:
               $ref: '#/components/headers/NoStore'
@@ -252,10 +230,10 @@ components:
       in: query
       required: false
       description: |
-        Posisjonen fra forrige respons som er behandlet og lagret. Bare
-        oppføringer med høyere changeId returneres. 0 betyr starten på loggen.
-        En verdi som er høyere enn den siste trygt publiserte posisjonen,
-        gir 400. Hvis nødvendig historikk er slettet, gir API-et 410.
+        Lagret posisjon fra forrige side du behandlet. API-et gir oppføringer
+        med høyere `changeId`. `0` er starten av loggen. API-et svarer med
+        `400` hvis posisjonen er høyere enn den siste publiserte posisjonen.
+        Hvis nødvendig historikk er slettet, svarer API-et med `410`.
       schema:
         $ref: '#/components/schemas/ChangeId'
         default: 0
@@ -265,10 +243,8 @@ components:
       in: query
       required: false
       description: |
-        Ønsket antall oppføringer i responsen. Alle oppføringer med samme
-        changeId som den siste valgte oppføringen skal være med. Responsen kan
-        derfor inneholde flere enn 1000 oppføringer. Tillatte verdier er 1–1000.
-        Standardverdien er 100.
+        Ønsket antall oppføringer per side (1–1000, standard 100).
+        Hele gruppen med siste `changeId` er med, også ved over 1000 oppføringer.
       schema:
         type: integer
         minimum: 1
@@ -277,15 +253,15 @@ components:
       example: 100
   headers:
     NoStore:
-      description: Obligatorisk på 200-responsen; svaret skal ikke lagres i cache.
+      description: Påkrevd ved status 200. Ikke mellomlagre svaret.
       required: true
       schema:
         type: string
         const: no-store
     RetryAfter:
       description: |
-        Obligatorisk på 429 og 503. Antall hele sekunder konsumenten minst skal
-        vente før nytt forsøk.
+        Påkrevd ved status 429 og 503. Vent minst så mange hele sekunder
+        før du prøver på nytt.
       required: true
       schema:
         type: string
@@ -298,25 +274,25 @@ components:
       minimum: 0
       maximum: 9223372036854775807
       description: |
-        Ikke-negativ int64-verdi som angir en posisjon i loggen. Verdien kan
-        være et sekvensnummer eller et tidsstempel som heltall. Type og enhet
-        avtales for hver logg. Verdien er ikke en dato i tekstformat eller et
-        flyttall. Oppføringer har changeId større enn 0. Startposisjonen er 0.
-        Verdien kan overstige 2^53-1. Konsumenten må bevare alle 64 bit uten
-        avrunding når den leser JSON og sender query-parametre.
-        JavaScript-typen Number kan ikke representere alle verdier nøyaktig.
-        Bruk en JSON-parser som bevarer int64-verdier.
-        Flere oppføringer kan ha samme changeId og skal returneres samlet.
-        Nye oppføringer som blir tilgjengelige senere, skal ha høyere changeId.
-        Leverandøren skal ikke nullstille loggen eller legge til oppføringer med
-        en changeId som allerede er publisert.
+        Posisjon i loggen som et ikke-negativt 64-biters heltall (`int64`).
+        `0` er startposisjonen. Oppføringer har en verdi over `0`.
+        Avtal type og enhet for hver logg. Bruk et sekvensnummer eller
+        tidsstempel som heltall, ikke en dato som tekst eller et flyttall.
+
+        Verdien kan være større enn `2^53-1`. JavaScript-typen `Number` kan
+        ikke representere alle verdiene nøyaktig. Bruk en JSON-parser som
+        bevarer `int64`. Send verdien i URL-parameteren uten avrunding.
+
+        Gi alle oppføringer med samme `changeId` samlet. Oppføringer som blir
+        tilgjengelige senere, skal ha høyere `changeId`. Ikke nullstill
+        loggen. Ikke legg oppføringer til en gruppe som allerede er publisert.
       examples: [42, 1700000000000, 9223372036854775807]
     ChangelogEntry:
       type: object
       additionalProperties: false
       description: |
-        Uforanderlig oppføring for én opprettelse, oppdatering eller sletting.
-        Flere oppføringer kan ha samme changeId.
+        Oppføring for én opprettelse, oppdatering eller sletting.
+        Oppføringen endres ikke. Flere oppføringer kan ha samme `changeId`.
       required:
         - changeId
         - meldingId
@@ -327,42 +303,43 @@ components:
           $ref: '#/components/schemas/ChangeId'
           minimum: 1
           description: |
-            Publiseringsposisjon for endringen, ikke ID-en til kildeposten eller
-            Innsyns meldingId. Kan deles av flere oppføringer, eksempelvis når
-            tidsstemplene er like. Hele gruppen returneres samlet.
+            Posisjonen der leverandøren publiserte endringen, ikke ID-en til
+            kildeposten eller `meldingId` i Innsyn. Flere oppføringer kan ha
+            samme posisjon, for eksempel ved like tidsstempler. Gi hele
+            gruppen på samme side.
         meldingId:
           type: string
           format: uuid
           description: |
-            Globalt unik, stabil UUID for kombinasjonen av kildepost og mottaker.
-            Ulike mottakere får ulike ID-er. Samme par beholder ID-en ved
-            oppdatering, sletting, eventuell gjenoppretting og gjentatt levering.
-            fiksOrganisasjonId og meldingstype skal ikke endres for samme ID.
+            Globalt unik UUID for en kildepost og én mottaker. Bruk en egen ID
+            for hver mottaker. Behold ID-en ved oppdatering, sletting,
+            gjenoppretting og gjentatt levering. Behold også
+            `fiksOrganisasjonId` og meldingstype for samme ID.
         fiksOrganisasjonId:
           type: string
           format: uuid
           description: |
-            UUID for Fiks-organisasjonen som er ansvarlig for indekseringen.
+            UUID for Fiks-organisasjonen som har ansvar for indekseringen.
             Dette er ikke mottakerens organisasjonsnummer.
         eksponertFor:
           $ref: '#/components/schemas/EksponertFor'
-          description: Mottakeren i Index API v2-format; utelates ved sletting.
+          description: |
+            Mottakeren i formatet til Index API v2. Utelat feltet ved sletting.
         deleted:
           type: boolean
           default: false
           description: |
-            true markerer sletting av en post av enhver støttet type. false eller utelatt
-            betyr opprettelse/oppdatering. Slettemarkøren skal ha samme meldingId
-            og fiksOrganisasjonId som den indekserte posten, men ingen
-            eksponertFor eller meldingMetadata.
+            `true` angir sletting. `false` eller utelatt felt angir opprettelse
+            eller oppdatering. Alle støttede metadatatyper kan slettes.
+            Bruk samme `meldingId` og `fiksOrganisasjonId` som i den indekserte
+            posten. Utelat `eksponertFor` og `meldingMetadata` ved sletting.
         versjon:
           type: string
           minLength: 1
           description: |
-            Type og versjon for meldingMetadata, med samme verdi som klienten
-            sender i Index API-feltet versjon. Identifiserer domain-skjemaet som
-            meldingMetadata følger. Listen viser kjente domain-typer; andre verdier
-            er tillatt, men må støttes av Index API før indeksering.
+            Metadatatype og versjon, som angir hvilket skjema posten følger.
+            Bruk samme verdi i `versjon` i Index API. Andre verdier enn dem
+            på listen er tillatt. Index API må støtte verdien før indeksering.
           anyOf:
             - enum:
                 - FAKTURA_V1
@@ -376,18 +353,18 @@ components:
         meldingMetadata:
           $ref: '#/components/schemas/DomainMetadata'
           description: |
-            Fullstendig JSON-objekt for denne versjonen, ikke en patch eller en
-            Base64-streng. Skal følge domain-skjemaet identifisert av versjon.
-            Klienten serialiserer objektet som UTF-8-JSON og Base64-koder det
-            til Index API v2-strengen. Objektet erstatter forrige
-            meldingMetadata for samme meldingId. Utelates ved sletting.
+            Alle metadata for posten, som et JSON-objekt. Følg skjemaet
+            som `versjon` angir. Gjør objektet om til JSON i UTF-8. Kod
+            teksten med Base64 før du sender den til Index API v2.
+            Objektet erstatter hele `meldingMetadata` for samme `meldingId`.
+            Utelat feltet ved sletting.
       oneOf:
         - description: Opprettelse eller oppdatering.
           required: [eksponertFor, meldingMetadata]
           properties:
             deleted:
               const: false
-        - description: Sletting for enhver støttet metadata-type.
+        - description: Sletting for alle støttede metadatatyper
           required: [deleted]
           properties:
             deleted:
@@ -399,22 +376,23 @@ components:
     EksponertFor:
       type: object
       additionalProperties: false
-      description: Mottakeridentifikator i formatet som brukes av Innsyn Index API v2.
+      description: Mottakerens identifikator i formatet til Innsyn Index API v2
       required: [identifikatorType, verdi]
       properties:
         identifikatorType:
           type: string
-          description: Identifikatortype fra Index API v2. D-nummer bruker FODSELSNUMMER.
+          description: |
+            Type identifikator fra Index API v2. Send D-numre med
+            `FODSELSNUMMER`. API-et behandler dem som fødselsnumre.
           enum: [ORGANISASJONSNUMMER, FODSELSNUMMER, MATRIKKELNUMMER, OFFENTLIG]
         verdi:
           type: string
           minLength: 1
-          description: Mottakerens identifikator, bevart som streng.
+          description: Mottakerens identifikator som tekststreng
     DomainMetadata:
       description: |
-        Metadata følger ett av de publiserte domain-skjemaene under. versjon
-        identifiserer det valgte skjemaet. Skjemaene er eksterne JSON Schema
-        2019-09-dokumenter med egne relative referanser.
+        `versjon` angir hvilket av de publiserte skjemaene metadataene følger.
+        Skjemaene bruker JSON Schema 2019-09 og har egne relative referanser.
       oneOf:
         - $ref: https://api.fiks.ks.no/innsyn/schema/domain/faktura.v1.json
         - $ref: https://api.fiks.ks.no/innsyn/schema/domain/mappe/mappe.v1.json
@@ -426,40 +404,40 @@ components:
     ChangelogResponse:
       type: object
       additionalProperties: false
-      description: En selvstendig respons med endringer og neste changeId.
+      description: Én side med endringer og posisjonen for neste forespørsel
       required: [changes, nextChangeId]
       properties:
         changes:
           type: array
           description: |
-            Endringer etter afterChangeId, sortert stigende etter changeId.
-            Alle oppføringer med samme changeId som den siste valgte
-            oppføringen skal være med. Rekkefølgen ved lik changeId skal være
-            stabil. Listen kan inneholde flere enn pageSize eller 1000
-            oppføringer. En tom liste betyr at ingen flere endringer er
-            tilgjengelige nå.
+            Endringer etter `afterChangeId`, med laveste `changeId` først.
+            Hele gruppen med siste `changeId` er med, også ved over
+            `pageSize` eller 1000 oppføringer. Behold rekkefølgen mellom
+            oppføringer med lik `changeId`. En tom liste betyr at ingen
+            flere endringer er tilgjengelige nå.
           items:
             $ref: '#/components/schemas/ChangelogEntry'
         nextChangeId:
           $ref: '#/components/schemas/ChangeId'
           description: |
-            changeId for den siste oppføringen. Hvis changes er tom, returneres
-            forespørselens afterChangeId, eller 0 hvis den er utelatt.
-            Konsumenten lagrer verdien etter holdbar behandling av hele
-            responsen. Verdien brukes som afterChangeId i neste forespørsel.
+            `changeId` for den siste oppføringen. Hvis `changes` er tom, bruker
+            API-et `afterChangeId` eller `0` hvis du ikke sendte parameteren.
+            Behandle hele siden slik at resultatet ikke går tapt ved avbrudd.
+            Lagre deretter verdien. Bruk den som `afterChangeId` i neste
+            forespørsel.
     FiksErrorMessage:
       type: object
       description: |
-        Lokal kopi av Fiks ErrorMessage slik at dokumentet er selvstendig.
-        originalPath bruker OpenAPI 3.1-syntaks for streng eller null.
+        Lokal kopi av `ErrorMessage` fra Fiks. Feltet `originalPath` bruker
+        OpenAPI 3.1-format for tekststreng eller `null`.
       externalDocs:
-        description: Kilde for den innebygde feilmodellen; ikke en skjemaavhengighet.
+        description: Kilde til feilmodellen. Skjemaet har ingen avhengighet til kilden.
         url: https://developers.fiks.ks.no/api/fiks-common.json#/components/schemas/ErrorMessage
       properties:
         timestamp:
           type: integer
           format: int64
-          description: Feiltidspunkt som millisekunder siden Unix-epoch.
+          description: Tidspunkt for feilen, i millisekunder siden Unix-epoken
         status:
           type: integer
           format: int32
@@ -470,30 +448,30 @@ components:
         errorId:
           type: string
           format: uuid
-          description: Unik feilidentifikator for sporing.
+          description: Unik ID for feilen, til bruk ved sporing
         path:
           type: string
-          description: Forespørselsstien der feilen oppstod.
+          description: URL-stien der feilen oppsto
         originalPath:
           type: [string, 'null']
-          description: Opprinnelig sti før intern feilhåndtering; kan utelates eller være null.
+          description: Opprinnelig URL-sti før intern feilhåndtering. Feltet kan være null eller utelatt.
         message:
           type: string
-          description: Menneskelesbar forklaring av feilen.
+          description: Forklaring av feilen i tekst
         errorCode:
           type: string
           pattern: '^[A-Z]{1,10}-[0-9]{4}$'
-          description: Maskinlesbar kode med applikasjonsprefiks og fire sifre.
+          description: Feilkode med prefiks for tjenesten og fire sifre
         errorJson:
           type: string
           deprecated: true
-          description: Eldre JSON-kodet feilinformasjon; nye tjenester bruker errorDetails.
+          description: Eldre feilinformasjon i JSON. Bruk errorDetails i nye tjenester.
         errorDetails:
           type: object
           additionalProperties: true
-          description: Maskinlesbare detaljer avhengig av errorCode.
+          description: Maskinlesbare detaljer for feilkoden i errorCode
     ErrorResponse:
-      description: Felles Fiks-feil; ikke legg metadata eller personidentifikatorer i feilsvaret.
+      description: Felles Fiks-feil. Ikke legg inn metadata eller personidentifikatorer i feilsvaret.
       allOf:
         - $ref: '#/components/schemas/FiksErrorMessage'
         - type: object
@@ -501,19 +479,21 @@ components:
           properties:
             status:
               type: integer
-              description: Samme HTTP-status som i svaret.
+              description: Samme statuskode som i HTTP-svaret
               enum: [400, 401, 403, 410, 500, 503]
             message:
               type: string
               minLength: 1
-              description: Menneskelesbar forklaring uten sensitive data.
+              description: Forklaring av feilen uten sensitive verdier
             errorCode:
               type: string
               description: |
-                CHANGE-0001 ugyldig forespørsel; CHANGE-0002 ikke autentisert;
-                CHANGE-0003 ingen tilgang;
-                CHANGE-0005 utilstrekkelig historikk;
-                CHANGE-0007 intern feil; CHANGE-0008 midlertidig utilgjengelig.
+                - `CHANGE-0001`: Ugyldig forespørsel
+                - `CHANGE-0002`: Manglende eller ugyldig autentisering
+                - `CHANGE-0003`: Ingen tilgang
+                - `CHANGE-0005`: Nødvendig historikk mangler
+                - `CHANGE-0007`: Intern feil
+                - `CHANGE-0008`: Midlertidig utilgjengelig
               enum:
                 - CHANGE-0001
                 - CHANGE-0002
@@ -524,9 +504,14 @@ components:
   responses:
     BadRequest:
       description: |
-        CHANGE-0001. Ugyldig int64, negativ verdi, fremtidig posisjon, feil
-        sidestørrelse eller ukjente/gjentatte parametre.
-        Rett forespørselen før nytt forsøk. Ikke avrund eller korriger input stille.
+        `CHANGE-0001`. Forespørselen er ugyldig, for eksempel ved:
+
+        - ugyldig `int64`, negativ verdi eller posisjon etter siste publiserte posisjon
+        - ugyldig sidestørrelse
+        - ukjente eller gjentatte parametre
+
+        Rett forespørselen før du prøver på nytt. API-et skal ikke avrunde
+        eller rette parameterverdier uten å si fra.
       content:
         application/json:
           schema:
@@ -535,7 +520,7 @@ components:
       description: CHANGE-0002. Manglende eller ugyldig autentisering etter avtalt sikkerhetsprofil.
       headers:
         WWW-Authenticate:
-          description: Obligatorisk challenge fra avtalt autentiseringsprofil.
+          description: Påkrevd. Angir kravet til autentisering i den avtalte sikkerhetsprofilen.
           required: true
           schema:
             type: string
@@ -546,22 +531,22 @@ components:
             $ref: '#/components/schemas/ErrorResponse'
     Forbidden:
       description: |
-        CHANGE-0003. Konsumenten er autentisert, men har ikke tilgang til
-        endringsloggen i den forespurte tilgangskonteksten. Konsumenten skal
-        ikke endre sin lagrede changeId.
+        `CHANGE-0003`. Klienten er autentisert, men har ikke tilgang til
+        loggen i den forespurte tilgangskonteksten. Ikke endre lagret `changeId`.
       content:
         application/json:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
     Gone:
       description: |
-        CHANGE-0005. Returneres når nødvendig historikk er slettet.
-        Leverandøren skal beholde historikken i minst 30 døgn fra publisering.
-        Oppføringer med samme changeId skal beholdes eller slettes samlet.
-        API-et skal ikke returnere en ufullstendig gruppe som et vellykket svar.
-        Konsumenten må etablere et nytt grunnlag med tilhørende endringsposisjon.
-        Dette grunnlaget er ikke beskrevet i denne kontrakten.
-        Konsumenten skal ikke hoppe til den nyeste posisjonen.
+        `CHANGE-0005`. Nødvendig historikk er slettet. Behold historikken i
+        minst 30 døgn fra publisering. Behold eller slett alle oppføringer
+        med samme `changeId` samlet. Svar med en feil hvis API-et ikke kan
+        levere hele gruppen.
+
+        Skaff en ny oversikt over gjeldende poster med en tilhørende posisjon
+        i loggen. Denne kontrakten beskriver ikke en slik oversikt.
+        Ikke hopp til den nyeste posisjonen.
       content:
         application/json:
           schema:
@@ -573,7 +558,9 @@ components:
                 message: Loggen dekker ikke posisjonen. Et nytt grunnlag kreves.
                 errorCode: CHANGE-0005
     TooManyRequests:
-      description: For mange forespørsler. Svaret har ingen kropp. Vent minst Retry-After og prøv samme forespørsel igjen.
+      description: |
+        For mange forespørsler. Svaret har ingen meldingskropp. Vent så lenge
+        `Retry-After` angir, eller lenger. Prøv deretter samme forespørsel på nytt.
       headers:
         Retry-After:
           $ref: '#/components/headers/RetryAfter'
@@ -584,7 +571,9 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
     ServiceUnavailable:
-      description: CHANGE-0008. Konsistent logguttrekk kan ikke leveres nå; vent minst Retry-After.
+      description: |
+        `CHANGE-0008`. Leverandøren kan ikke gi et svar fra ett og samme
+        datagrunnlag nå. Vent så lenge `Retry-After` angir, eller lenger.
       headers:
         Retry-After:
           $ref: '#/components/headers/RetryAfter'
