@@ -55,8 +55,7 @@ paths:
       operationId: getMetadataChanges
       summary: Hent metadata for én kjent identifikator
       description: |
-        Lesende operasjon uten forretningsmessige sideeffekter. Personidentifikatorer
-        sendes i kroppen, ikke i URL. Hver forespørsel inneholder én eksponertFor
+        Lesende operasjon uten forretningsmessige sideeffekter. Hver forespørsel inneholder én eksponertFor
         og en changeId. Bruk 0 ved første oppslag eller gjenoppretting; bruk
         deretter den sist behandlede nextChangeId. En valgfri pageSize begrenser
         ønsket sidestørrelse.
@@ -66,10 +65,11 @@ paths:
         poster og eventuelle bevarte slettemarkører tilgjengelige over sider.
         Mellomliggende endringer returneres ikke.
 
-        Posisjoner ordnes per mottaker og tilgangskontekst. Leverandøren skal
-        publisere komplette, lukkede grupper: ingen senere synlig endring kan
-        få changeId mindre enn eller lik en publisert posisjon. En rå klokke
-        eller en sekvens tildelt før commit gir ikke garantien alene.
+        changeId skal stige for hver mottaker og tilgangskontekst. Flere
+        endringer kan ha samme changeId. Alle endringene med denne verdien skal
+        være tilgjengelige før noen av dem returneres. De skal returneres samlet
+        i samme respons. Endringer som blir tilgjengelige senere, skal ha en
+        høyere changeId enn verdiene som allerede er gjort tilgjengelige.
 
         Hver respons beregnes fra ett konsistent sett publiserte tilstander og
         er en selvstendig side, sortert stigende etter (changeId, meldingId),
