@@ -242,13 +242,16 @@ Loggen må oppfylle disse kravene:
 - Innholdet og rekkefølgen i publiserte oppføringer endres ikke.
 - Ingen oppføringer blir lagt til i en publisert gruppe.
 - Loggen blir aldri nullstilt.
-- Historikken er lagret i minst 30 døgn fra publisering.
-- Alle oppføringer med samme `changeId` blir beholdt eller slettet samlet.
+- Behold hele historikken, også slettemarkører, så lenge loggen er i bruk.
+- Gi alle oppføringer fra starten av loggen når klienten starter fra `0`.
 
-Klienten trenger enten en logg med alle relevante opprettelser, eller en
-oversikt over gjeldende poster med en tilhørende posisjon i loggen. API-et gir
-ikke en slik oversikt. Har kildesystemet poster fra før du starter loggen,
-legger du inn en opprettelse for hver gjeldende post når du starter loggen.
+Loggen må inneholde alle relevante opprettelser. Har kildesystemet poster fra
+før du starter loggen, legger du inn en opprettelse for hver gjeldende post.
+Hvis historikken går tapt eller tilgangen endres, må du kontakte klienten.
+Ikke fortsett fra en nyere posisjon uten å avklare gjenoppretting.
+
+Dette kravet erstatter det tidligere kravet om minst 30 døgns lagring.
+Kontroller at leverandøren oppfyller kravet før API-et tas i bruk.
 
 ### Forespørselen
 
@@ -265,9 +268,6 @@ Kontroller forespørselen i denne rekkefølgen:
    - `afterChangeId` er ikke et heltall fra 0 til den siste publiserte
      posisjonen
    - `pageSize` er ikke fra 1 til 1000
-4. Svar med `410 / CHANGE-0005` hvis oppføringer etter `afterChangeId` er
-   slettet fra loggen.
-
 Ikke avrund eller rett parameterverdiene. Uten `afterChangeId` starter
 oppslaget ved `0`. Standardverdien for `pageSize` er 100.
 

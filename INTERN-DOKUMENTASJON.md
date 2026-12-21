@@ -53,13 +53,14 @@ Behold `int64`-verdier uten avrunding i JSON og URL-parametre. JavaScript-typen
 
 ### Oppstart og gjenoppretting
 
-Ved første synkronisering kan du starte fra `0` hvis loggen inneholder alle
-relevante opprettelser. Ellers må du avtale en oversikt over gjeldende
-poster og en tilhørende loggposisjon. API-et gir ikke en slik oversikt.
+Start ved `0` ved første synkronisering. Leverandøren skal beholde hele
+historikken og alle relevante opprettelser. Klienten kan derfor lese loggen
+på nytt fra `0` når tilgangen er uendret og hele historikken er bevart.
 
-Ved `410 / CHANGE-0005` må du skaffe en ny oversikt i stedet for å hoppe til
-siste posisjon. Hvis du får en ny logg etter nullstilling eller endret
-tilgang, må du sammenligne oversikten med indeksen og rette forskjellene.
+Hvis historikken går tapt eller tilgangen endres, er gjennomlesning fra `0`
+ikke tilstrekkelig. Sammenlign da en oversikt med indeksen og rett forskjellene.
+En leverandør som fortsatt svarer med `410`, følger ikke den oppdaterte
+kontrakten. Stopp behandlingen og avklar gjenoppretting med leverandøren.
 
 ### Behandling i loggens rekkefølge
 
