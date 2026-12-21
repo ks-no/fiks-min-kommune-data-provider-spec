@@ -1,5 +1,5 @@
 extends:
   - recommended
 rules:
-  # Autentisering avtales med hver leverandør, så spesifikasjonen har ingen securitySchemes.
+  # Changelog-API-ets autentisering avtales fortsatt med hver leverandør.
   security-defined: off

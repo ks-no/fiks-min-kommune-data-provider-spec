@@ -124,9 +124,13 @@ posisjon. Oppgaven må overleve et avbrudd.
 
 ## Tilgang og drift
 
-API-ene er ikke offentlige. Avtal autentisering, tilgang og hvordan dere
-skiller kunders data før produksjonsbruk. Avtal også hvordan dere håndterer
-endrede rettigheter. Nye rettigheter kan kreve et fullt oppslag.
+API-ene er ikke offentlige. Metadata Polling API krever Maskinporten-token
+som beskrevet i spesifikasjonen. For Metadata Changelog API må autentisering
+fortsatt avtales med leverandøren.
+
+Avtal tilgang og hvordan dere skiller kunders data før produksjonsbruk.
+Avtal også hvordan dere håndterer endrede rettigheter. Nye rettigheter kan
+kreve et fullt oppslag.
 
 Bruk TLS. Kontroller tilgang ved hver forespørsel. Avvis hele forespørselen
 ved manglende tilgang uten å røpe hvilke numre som finnes. Send
@@ -135,3 +139,49 @@ forespørsler og svar, også i proxyer eller sporingsverktøy.
 
 Bruk leverandørens avtalte test- og produksjonsverter, ikke `.example`-navnene
 i spesifikasjonene.
+
+### Maskinporten for Metadata Polling API
+
+Modellen bruker ett felles scope som KS Digital eier, i stedet for ett scope
+per leverandør. KS Digital må avklare med Digdir at scopet kan tildeles vår
+egen klient og brukes for disse API-ene. Scopeverdien og KS Digitals
+organisasjonsnummer er ikke fastsatt i denne dokumentasjonen. KS Digital må
+oppgi verdiene til leverandørene før løsningen tas i bruk.
+Fetcher-tjenesten sender ikke Maskinporten-token til leverandørene ennå.
+
+KS Digitals klient ber Maskinporten om et token for leverandørens avtalte
+audience. Leverandøren kontrollerer tokenet og tilgangen ved hver forespørsel,
+slik [spesifikasjonen](specs/min-kommune-data-provider-polling-api-v1.json)
+krever. Tokenet identifiserer KS Digital. Det gir ikke i seg selv tilgang til
+en bestemt kundes data eller til mottakeren i `eksponertFor`.
+
+### Krav til konfigurasjonssiden for polling
+
+Konfigurasjonssiden er planlagt. Den må støtte følgende før den brukes til
+å aktivere en integrasjon:
+
+- Knytt en innlogget administrator med kontrollert fullmakt til riktig
+  leverandør og organisasjonsnummer. Bare autoriserte administratorer og
+  KS Digital skal kunne endre integrasjonen.
+- Registrer API-ets HTTPS-adresse og en stabil, unik audience per integrasjon
+  og miljø. KS Digital må kontrollere leverandørens kontroll over adressen
+  og godkjenne koblingen mellom leverandør, adresse og audience før aktivering.
+- Vis avtalt scope, KS Digitals organisasjonsnummer og audience-verdien som
+  leverandøren skal kontrollere. Verdiene må være fastsatt før aktivering.
+- Hold test og produksjon adskilt, med egne adresser, audience-verdier og
+  Maskinporten-miljøer. Ikke bruk produksjonstoken mot test eller omvendt.
+- Registrer hvilke kunder og data integrasjonen har avtalt tilgang til.
+  Kontroller og vedlikehold denne tilgangen separat fra tokenet.
+- Vis status og støtt aktivering og deaktivering. Krev ny kontroll og
+  godkjenning ved endring av adresse eller audience. Registrer hvem som endret
+  hva og når, uten å lagre token eller persondata i endringsloggen.
+
+Klienten må bare sende token til den godkjente HTTPS-adressen. Den må ikke
+følge videresendinger til andre adresser med tokenet. Beskytt også adresse-
+kontrollen mot kall til interne eller reserverte nettverk.
+Mellomlagre token separat per klient, miljø, scope og audience, og ikke lenger
+enn utløpstiden. Ikke logg token, heller ikke i proxyer eller sporingsverktøy.
+
+Deaktivering må stoppe nye kall fra KS Digital. Et allerede utstedt token
+kan brukes mot den tiltenkte leverandøren til det utløper. Leverandøren må
+derfor også kunne stenge tilgangen på sin side.
