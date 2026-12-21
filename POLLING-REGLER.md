@@ -2,7 +2,8 @@
 
 Disse reglene gjelder sammen med
 [OpenAPI-spesifikasjonen](specs/min-kommune-data-provider-polling-api-v1.json), som
-viser felt, feilkoder og eksempler.
+viser felt, feilkoder og eksempler. Du kan også åpne spesifikasjonen i
+[Swagger Editor](https://editor-next.swagger.io/?url=https://developers.fiks.ks.no/api/min-kommune-data-provider-polling-api-v1.json).
 
 ## Mottaker og identitet
 
@@ -56,8 +57,11 @@ internt. Kontroller alle tidligere og nye aktuelle år ved hver planlagte
 gjennomgang, med mindre pålitelig slettehistorikk dekker dem. Flytt ikke
 en kildepost med samme `meldingId` mellom år.
 
-Behold slettemarkøren i minst 30 dager og til klienten har bekreftet at den er
-behandlet. Klienten bekrefter dette med `changeId` i neste forespørsel.
+Behold slettemarkøren i minst 30 dager. Behold den også til klienten har
+bekreftet at den er behandlet. Klienten bekrefter dette når den sender en
+`changeId` som er lik eller høyere enn markørens `changeId`, i en ny
+forespørsel for samme mottaker og tilgangskontekst. Se
+[Bekreftelse fra klienten](README.md#bekreftelse-fra-klienten).
 Ved oppslag fra en eldre posisjon skal leverandøren kunne gi markøren med
 samme `changeId`. Hvis posten gjenopprettes, gir API-et den nye tilstanden.
 
@@ -70,8 +74,8 @@ slettemarkør for hver post som skal slettes.
 
 Bruk én logisk klient per mottaker, også når klienten kjører på flere
 instanser. Fullfør alle oppslag, endringer i indeksen og nye forsøk før neste
-runde for mottakeren. Se [reglene for indeksering](README.md#id-er-ved-indeksering-i-fiks-innsyn)
-og [sletting](README.md#sletting-i-fiks-innsyn).
+runde for mottakeren. Se [reglene for indeksering](INTERN-DOKUMENTASJON.md#id-er-ved-indeksering-i-fiks-innsyn)
+og [sletting](INTERN-DOKUMENTASJON.md#sletting-i-fiks-innsyn).
 
 En sletting er vellykket også når Index API bekrefter at ingen poster ble
 slettet. Gjentatte slettinger skal ikke ha uønskede følger.
@@ -106,7 +110,7 @@ endringene i indeksen. Neste runde fanger opp endringer etter den tomme siden.
 
 ## Tilgang og lagring
 
-Følg [felles regler for tilgang og drift](README.md#tilgang-og-drift).
+Følg [kravene til tilgang og sikkerhet](README.md#tilgang-og-sikkerhet).
 Autentiser klienten ved hver forespørsel. Ikke logg identifikatorer eller
 metadata.
 
