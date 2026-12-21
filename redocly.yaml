@@ -1,5 +1,2 @@
 extends:
   - recommended
-rules:
-  # Changelog-API-ets autentisering avtales fortsatt med hver leverandør.
-  security-defined: off

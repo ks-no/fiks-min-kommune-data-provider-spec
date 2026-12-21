@@ -124,9 +124,8 @@ posisjon. Oppgaven må overleve et avbrudd.
 
 ## Tilgang og drift
 
-API-ene er ikke offentlige. Metadata Polling API krever Maskinporten-token
-som beskrevet i spesifikasjonen. For Metadata Changelog API må autentisering
-fortsatt avtales med leverandøren.
+API-ene er ikke offentlige. Både Metadata Polling API og Metadata Changelog
+API krever Maskinporten-token som beskrevet i hver spesifikasjon.
 
 Avtal tilgang og hvordan dere skiller kunders data før produksjonsbruk.
 Avtal også hvordan dere håndterer endrede rettigheter. Nye rettigheter kan
@@ -140,7 +139,7 @@ forespørsler og svar, også i proxyer eller sporingsverktøy.
 Bruk leverandørens avtalte test- og produksjonsverter, ikke `.example`-navnene
 i spesifikasjonene.
 
-### Maskinporten for Metadata Polling API
+### Maskinporten for metadata-API-ene
 
 Modellen bruker ett felles scope som KS Digital eier, i stedet for ett scope
 per leverandør. KS Digital må avklare med Digdir at scopet kan tildeles vår
@@ -149,11 +148,11 @@ organisasjonsnummer er ikke fastsatt i denne dokumentasjonen. KS Digital må
 oppgi verdiene til leverandørene før løsningen tas i bruk.
 Fetcher-tjenesten sender ikke Maskinporten-token til leverandørene ennå.
 
-KS Digitals klient ber Maskinporten om et token for leverandørens avtalte
-audience. Leverandøren kontrollerer tokenet og tilgangen ved hver forespørsel,
-slik [spesifikasjonen](specs/min-kommune-data-provider-polling-api-v1.json)
-krever. Tokenet identifiserer KS Digital. Det gir ikke i seg selv tilgang til
-en bestemt kundes data eller til mottakeren i `eksponertFor`.
+KS Digitals klient ber Maskinporten om et token for API-ets avtalte audience.
+Bruk en egen audience per API, integrasjon og miljø. Leverandøren kontrollerer
+tokenet og tilgangen ved hver forespørsel, slik spesifikasjonene krever.
+Tokenet identifiserer KS Digital. Det gir ikke i seg selv tilgang til en
+bestemt kundes data eller til mottakeren i `eksponertFor`.
 
 ### Krav til konfigurasjonssiden for polling
 
