@@ -3,9 +3,9 @@
 Dataleverandører kan bruke ett av to API-er for å gi Min kommune tilgang til
 metadata. Begge er i versjon v1 og bruker OpenAPI 3.1.
 
-- [Metadata Polling API](min-kommune-data-provider-polling-api.yaml) gir
+- [Metadata Polling API](specs/min-kommune-data-provider-polling-api-v1.json) gir
   gjeldende metadata og slettemarkører for én kjent mottaker om gangen.
-- [Metadata Changelog API](min-kommune-data-provider-changelog-api.yaml) gir
+- [Metadata Changelog API](specs/min-kommune-data-provider-changelog-api-v1.json) gir
   hver endring i loggens rekkefølge, uten mottakerfilter. Velg dette API-et
   hvis leverandøren har en logg der tidligere oppføringer ikke endres.
 

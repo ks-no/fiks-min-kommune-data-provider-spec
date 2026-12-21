@@ -1,7 +1,7 @@
 # Regler for Metadata Polling API
 
 Disse reglene gjelder sammen med
-[OpenAPI-spesifikasjonen](min-kommune-data-provider-polling-api.yaml), som
+[OpenAPI-spesifikasjonen](specs/min-kommune-data-provider-polling-api-v1.json), som
 viser felt, feilkoder og eksempler.
 
 ## Mottaker og identitet

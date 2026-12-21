@@ -1,0 +1,695 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "min-kommune-data-provider Changelog API",
+    "version": "v1",
+    "description": "Min kommune henter endringer i metadata fra leverandørens logg uten å\nsende mottakerens identifikator. Leverandøren legger til oppføringer uten\nå endre tidligere oppføringer.\n\nOppføringer for opprettelse og oppdatering har `eksponertFor` og\n`meldingMetadata`. En slettemarkør har `deleted: true` og ingen av disse\nfeltene. `meldingMetadata` følger skjemaet angitt i `versjon`. Legg\nskjemaet for nye metadatatyper til i spesifikasjonen.\n\nAPI-et er ikke offentlig selv om spesifikasjonen mangler `securitySchemes`.\nAvtal og innfør regler for autentisering, tilgangskontroll og skille\nmellom kunders data før du bruker API-et.\n",
+    "contact": {
+      "name": "Fiks brukerstøtte",
+      "url": "https://www.ks.no/fagomrader/digitalisering/utviklingsprosjekter",
+      "email": "fiks@ksdigital.no"
+    }
+  },
+  "servers": [
+    {
+      "url": "https://{hostname}",
+      "description": "Produksjon. Bruk leverandørens avtalte vert.",
+      "variables": {
+        "hostname": {
+          "default": "api.provider.example",
+          "description": "Leverandørens avtalte produksjonsvert."
+        }
+      }
+    },
+    {
+      "url": "https://{hostname}",
+      "description": "Test. Bruk leverandørens avtalte vert.",
+      "variables": {
+        "hostname": {
+          "default": "api.test.provider.example",
+          "description": "Leverandørens avtalte testvert."
+        }
+      }
+    }
+  ],
+  "tags": [
+    {
+      "name": "changelog",
+      "description": "Endringer i metadata, i loggens rekkefølge"
+    }
+  ],
+  "paths": {
+    "/api/v1/metadata/changes": {
+      "get": {
+        "tags": [
+          "changelog"
+        ],
+        "operationId": "getMetadataChangelog",
+        "summary": "Hent endringer etter en posisjon i loggen",
+        "description": "Henter oppføringer med `changeId` høyere enn `afterChangeId`.\nUten `afterChangeId` starter oppslaget ved `0`, starten av loggen.\nDet er ikke nødvendigvis starten av historikken som er lagret.\nAPI-et svarer med `410` hvis nødvendig historikk er slettet.\nForespørselen har ingen kropp eller mottakerfilter. Ukjente eller\ngjentatte URL-parametre gir `400`.\n\n**Leverandøren:** Sorter etter `changeId`, laveste først. Velg de første `pageSize`\noppføringene, eller alle hvis det er færre. Ta med resten av gruppen\nmed samme `changeId` som den siste valgte oppføringen. Ikke hopp over\noppføringer. Stopp etter gruppen. Det er ingen fast grense for hvor\nmange oppføringer siden kan ha. Svar med en feil hvis API-et ikke kan\nlevere hele gruppen. Ikke gi et ufullstendig resultat eller en høyere\nposisjon.\n\nNye endringer skal ha høyere `changeId` enn posisjonene som allerede\ner synlige i samme tilgangskontekst. Gjør alle oppføringer med samme\n`changeId` tilgjengelige samtidig. Gi dem på samme side. Kravene\ngjelder også ved forsinkede transaksjoner, justering av klokken og\nomstart. Klokkeslett alene er ikke nok. Det er heller ikke nok å\ntildele sekvensnummer før transaksjonen er bekreftet.\n\nBehold innhold og rekkefølge i tidligere oppføringer så lenge\nhistorikken er lagret. Gi hver endring av samme post som en egen\noppføring. Opprettelser og oppdateringer har hele `meldingMetadata`.\nSlettemarkører har `deleted: true`. Hvert svar er en ny side.\nNye oppføringer kan bli synlige mellom forespørsler eller ved nye forsøk.\n\n**Klienten:** Ikke forkast oppføringer bare fordi de har samme\n`changeId`. Behandle hele siden slik at resultatet ikke går tapt ved avbrudd.\nLagre deretter `nextChangeId`, som er `changeId` for siste oppføring.\nBruk verdien som `afterChangeId` i neste forespørsel. Når `changes`\ner tom, er `nextChangeId` lik `afterChangeId` eller `0` hvis du ikke\nsendte parameteren. Vent da til neste pollingrunde.\n\nVed oppstart eller utløpt historikk trenger du en logg som\ninneholder alle relevante opprettelser, eller en avtalt oversikt\nover gjeldende poster med en tilhørende posisjon i loggen.\n",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AfterChangeId"
+          },
+          {
+            "$ref": "#/components/parameters/PageSize"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Endringer og posisjonen for neste forespørsel.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangelogResponse"
+                },
+                "examples": {
+                  "sequence": {
+                    "summary": "Endringer etter posisjon 40. Neste forespørsel bruker 42.",
+                    "value": {
+                      "changes": [
+                        {
+                          "changeId": 41,
+                          "meldingId": "5086321f-5063-5d64-a825-a6838d8b2517",
+                          "fiksOrganisasjonId": "22222222-2222-4222-8222-222222222222",
+                          "eksponertFor": {
+                            "identifikatorType": "FODSELSNUMMER",
+                            "verdi": "00000000000"
+                          },
+                          "versjon": "FAKTURA_V1",
+                          "meldingMetadata": {
+                            "tittel": "Eksempelfaktura",
+                            "fakturaDato": "2026-11-01",
+                            "forfallDato": "2026-12-01",
+                            "fakturaMottaker": "Eksempelmottaker",
+                            "betalesTil": "Eksempelkommune",
+                            "belop": 100,
+                            "status": "IKKE_BETALT"
+                          }
+                        },
+                        {
+                          "changeId": 42,
+                          "meldingId": "2b8a52a3-b982-5b58-b750-163791f4889a",
+                          "fiksOrganisasjonId": "22222222-2222-4222-8222-222222222222",
+                          "eksponertFor": {
+                            "identifikatorType": "ORGANISASJONSNUMMER",
+                            "verdi": "000000000"
+                          },
+                          "versjon": "FAKTURA_V1",
+                          "meldingMetadata": {
+                            "tittel": "Eksempelfaktura",
+                            "fakturaDato": "2026-11-01",
+                            "forfallDato": "2026-12-01",
+                            "fakturaMottaker": "Eksempelmottaker",
+                            "betalesTil": "Eksempelkommune",
+                            "belop": 100,
+                            "status": "IKKE_BETALT"
+                          }
+                        }
+                      ],
+                      "nextChangeId": 42
+                    }
+                  },
+                  "timestampFirstPage": {
+                    "summary": "pageSize 1 gir to oppføringer med samme changeId",
+                    "value": {
+                      "changes": [
+                        {
+                          "changeId": 1700000000000,
+                          "meldingId": "5086321f-5063-5d64-a825-a6838d8b2517",
+                          "fiksOrganisasjonId": "22222222-2222-4222-8222-222222222222",
+                          "eksponertFor": {
+                            "identifikatorType": "FODSELSNUMMER",
+                            "verdi": "00000000000"
+                          },
+                          "versjon": "FAKTURA_V1",
+                          "meldingMetadata": {
+                            "tittel": "Eksempelfaktura",
+                            "fakturaDato": "2026-11-01",
+                            "forfallDato": "2026-12-01",
+                            "fakturaMottaker": "Eksempelmottaker",
+                            "betalesTil": "Eksempelkommune",
+                            "belop": 100,
+                            "status": "IKKE_BETALT"
+                          }
+                        },
+                        {
+                          "changeId": 1700000000000,
+                          "meldingId": "2b8a52a3-b982-5b58-b750-163791f4889a",
+                          "fiksOrganisasjonId": "22222222-2222-4222-8222-222222222222",
+                          "eksponertFor": {
+                            "identifikatorType": "ORGANISASJONSNUMMER",
+                            "verdi": "000000000"
+                          },
+                          "versjon": "FAKTURA_V1",
+                          "meldingMetadata": {
+                            "tittel": "Eksempelfaktura",
+                            "fakturaDato": "2026-11-01",
+                            "forfallDato": "2026-12-01",
+                            "fakturaMottaker": "Eksempelmottaker",
+                            "betalesTil": "Eksempelkommune",
+                            "belop": 100,
+                            "status": "IKKE_BETALT"
+                          }
+                        }
+                      ],
+                      "nextChangeId": 1700000000000
+                    }
+                  },
+                  "timestampLastPage": {
+                    "summary": "Neste respons etter posisjon 1700000000000",
+                    "value": {
+                      "changes": [
+                        {
+                          "changeId": 1700000000001,
+                          "meldingId": "4f29c9ef-66dc-50db-8fe1-79886bcd5ef6",
+                          "fiksOrganisasjonId": "22222222-2222-4222-8222-222222222222",
+                          "eksponertFor": {
+                            "identifikatorType": "FODSELSNUMMER",
+                            "verdi": "00000000000"
+                          },
+                          "versjon": "FAKTURA_V1",
+                          "meldingMetadata": {
+                            "tittel": "Eksempelfaktura",
+                            "fakturaDato": "2026-11-01",
+                            "forfallDato": "2026-12-01",
+                            "fakturaMottaker": "Eksempelmottaker",
+                            "betalesTil": "Eksempelkommune",
+                            "belop": 100,
+                            "status": "IKKE_BETALT"
+                          }
+                        }
+                      ],
+                      "nextChangeId": 1700000000001
+                    }
+                  },
+                  "empty": {
+                    "summary": "Ingen nye endringer etter lagret posisjon 42",
+                    "value": {
+                      "changes": [],
+                      "nextChangeId": 42
+                    }
+                  },
+                  "deletedInvoice": {
+                    "summary": "Sletting av en tidligere indeksert faktura",
+                    "value": {
+                      "changes": [
+                        {
+                          "changeId": 43,
+                          "meldingId": "5086321f-5063-5d64-a825-a6838d8b2517",
+                          "fiksOrganisasjonId": "22222222-2222-4222-8222-222222222222",
+                          "versjon": "FAKTURA_V1",
+                          "deleted": true
+                        }
+                      ],
+                      "nextChangeId": 43
+                    }
+                  },
+                  "deletedMappe": {
+                    "summary": "Sletting av en tidligere indeksert mappe",
+                    "value": {
+                      "changes": [
+                        {
+                          "changeId": 44,
+                          "meldingId": "4f29c9ef-66dc-50db-8fe1-79886bcd5ef6",
+                          "fiksOrganisasjonId": "22222222-2222-4222-8222-222222222222",
+                          "versjon": "MAPPE_V1",
+                          "deleted": true
+                        }
+                      ],
+                      "nextChangeId": 44
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "410": {
+            "$ref": "#/components/responses/Gone"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "AfterChangeId": {
+        "name": "afterChangeId",
+        "in": "query",
+        "required": false,
+        "description": "Lagret posisjon fra forrige side du behandlet. API-et gir oppføringer\nmed høyere `changeId`. `0` er starten av loggen. API-et svarer med\n`400` hvis posisjonen er høyere enn den siste publiserte posisjonen.\nHvis nødvendig historikk er slettet, svarer API-et med `410`.\n",
+        "schema": {
+          "$ref": "#/components/schemas/ChangeId",
+          "default": 0
+        },
+        "example": 40
+      },
+      "PageSize": {
+        "name": "pageSize",
+        "in": "query",
+        "required": false,
+        "description": "Ønsket antall oppføringer per side (1–1000, standard 100).\nHele gruppen med siste `changeId` er med, også ved over 1000 oppføringer.\n",
+        "schema": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000,
+          "default": 100
+        },
+        "example": 100
+      }
+    },
+    "headers": {
+      "NoStore": {
+        "description": "Påkrevd ved status 200. Ikke mellomlagre svaret.",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "const": "no-store"
+        }
+      },
+      "RetryAfter": {
+        "description": "Påkrevd ved status 429 og 503. Vent minst så mange hele sekunder\nfør du prøver på nytt.\n",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "pattern": "^[0-9]+$",
+          "examples": [
+            "30"
+          ]
+        }
+      }
+    },
+    "schemas": {
+      "ChangeId": {
+        "type": "integer",
+        "format": "int64",
+        "minimum": 0,
+        "maximum": 9223372036854775807,
+        "description": "Posisjon i loggen som et ikke-negativt 64-biters heltall (`int64`).\n`0` er startposisjonen. Oppføringer har en verdi over `0`.\nAvtal type og enhet for hver logg. Bruk et sekvensnummer eller\ntidsstempel som heltall, ikke en dato som tekst eller et flyttall.\n\nVerdien kan være større enn `2^53-1`. JavaScript-typen `Number` kan\nikke representere alle verdiene nøyaktig. Bruk en JSON-parser som\nbevarer `int64`. Send verdien i URL-parameteren uten avrunding.\n\nGi alle oppføringer med samme `changeId` samlet. Oppføringer som blir\ntilgjengelige senere, skal ha høyere `changeId`. Ikke nullstill\nloggen. Ikke legg oppføringer til en gruppe som allerede er publisert.\n",
+        "examples": [
+          42,
+          1700000000000,
+          9223372036854775807
+        ]
+      },
+      "ChangelogEntry": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Oppføring for én opprettelse, oppdatering eller sletting.\nOppføringen endres ikke. Flere oppføringer kan ha samme `changeId`.\n",
+        "required": [
+          "changeId",
+          "meldingId",
+          "fiksOrganisasjonId",
+          "versjon"
+        ],
+        "properties": {
+          "changeId": {
+            "$ref": "#/components/schemas/ChangeId",
+            "minimum": 1,
+            "description": "Posisjonen der leverandøren publiserte endringen, ikke ID-en til\nkildeposten eller `meldingId` i Innsyn. Flere oppføringer kan ha\nsamme posisjon, for eksempel ved like tidsstempler. Gi hele\ngruppen på samme side.\n"
+          },
+          "meldingId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Globalt unik UUID for en kildepost og én mottaker. Bruk en egen ID\nfor hver mottaker. Behold ID-en ved oppdatering, sletting,\ngjenoppretting og gjentatt levering. Behold også\n`fiksOrganisasjonId` og meldingstype for samme ID.\n"
+          },
+          "fiksOrganisasjonId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "UUID for Fiks-organisasjonen som har ansvar for indekseringen.\nDette er ikke mottakerens organisasjonsnummer.\n"
+          },
+          "eksponertFor": {
+            "$ref": "#/components/schemas/EksponertFor",
+            "description": "Mottakeren i formatet til Index API v2. Utelat feltet ved sletting.\n"
+          },
+          "deleted": {
+            "type": "boolean",
+            "default": false,
+            "description": "`true` angir sletting. `false` eller utelatt felt angir opprettelse\neller oppdatering. Alle støttede metadatatyper kan slettes.\nBruk samme `meldingId` og `fiksOrganisasjonId` som i den indekserte\nposten. Utelat `eksponertFor` og `meldingMetadata` ved sletting.\n"
+          },
+          "versjon": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Metadatatype og versjon, som angir hvilket skjema posten følger.\nBruk samme verdi i `versjon` i Index API. Andre verdier enn dem\npå listen er tillatt. Index API må støtte verdien før indeksering.\n",
+            "anyOf": [
+              {
+                "enum": [
+                  "FAKTURA_V1",
+                  "MAPPE_V1",
+                  "JOURNALPOST_V1",
+                  "BARNEVERN_MAPPE_V1",
+                  "BARNEVERN_JOURNALPOST_V1",
+                  "INNSENDT_SKJEMA_V1",
+                  "SKJEMAKLADD_V1"
+                ]
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "meldingMetadata": {
+            "$ref": "#/components/schemas/DomainMetadata",
+            "description": "Alle metadata for posten, som et JSON-objekt. Følg skjemaet\nsom `versjon` angir. Gjør objektet om til JSON i UTF-8. Kod\nteksten med Base64 før du sender den til Index API v2.\nObjektet erstatter hele `meldingMetadata` for samme `meldingId`.\nUtelat feltet ved sletting.\n"
+          }
+        },
+        "oneOf": [
+          {
+            "description": "Opprettelse eller oppdatering.",
+            "required": [
+              "eksponertFor",
+              "meldingMetadata"
+            ],
+            "properties": {
+              "deleted": {
+                "const": false
+              }
+            }
+          },
+          {
+            "description": "Sletting for alle støttede metadatatyper",
+            "required": [
+              "deleted"
+            ],
+            "properties": {
+              "deleted": {
+                "const": true
+              }
+            },
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "eksponertFor"
+                  ]
+                },
+                {
+                  "required": [
+                    "meldingMetadata"
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "EksponertFor": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Mottakerens identifikator i formatet til Innsyn Index API v2",
+        "required": [
+          "identifikatorType",
+          "verdi"
+        ],
+        "properties": {
+          "identifikatorType": {
+            "type": "string",
+            "description": "Type identifikator fra Index API v2. Send D-numre med\n`FODSELSNUMMER`. API-et behandler dem som fødselsnumre.\n",
+            "enum": [
+              "ORGANISASJONSNUMMER",
+              "FODSELSNUMMER",
+              "MATRIKKELNUMMER",
+              "OFFENTLIG"
+            ]
+          },
+          "verdi": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Mottakerens identifikator som tekststreng"
+          }
+        }
+      },
+      "DomainMetadata": {
+        "description": "`versjon` angir hvilket av de publiserte skjemaene metadataene følger.\nSkjemaene bruker JSON Schema 2019-09 og har egne relative referanser.\n",
+        "oneOf": [
+          {
+            "$ref": "https://api.fiks.ks.no/innsyn/schema/domain/faktura.v1.json"
+          },
+          {
+            "$ref": "https://api.fiks.ks.no/innsyn/schema/domain/mappe/mappe.v1.json"
+          },
+          {
+            "$ref": "https://api.fiks.ks.no/innsyn/schema/domain/barnevern/mappe.v1.json"
+          },
+          {
+            "$ref": "https://api.fiks.ks.no/innsyn/schema/domain/mappe/journalpost.v1.json"
+          },
+          {
+            "$ref": "https://api.fiks.ks.no/innsyn/schema/domain/barnevern/journalpost.v1.json"
+          },
+          {
+            "$ref": "https://api.fiks.ks.no/innsyn/schema/domain/innsendt.skjema.v1.json"
+          },
+          {
+            "$ref": "https://api.fiks.ks.no/innsyn/schema/domain/skjema.kladd.v1.json"
+          }
+        ]
+      },
+      "ChangelogResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Én side med endringer og posisjonen for neste forespørsel",
+        "required": [
+          "changes",
+          "nextChangeId"
+        ],
+        "properties": {
+          "changes": {
+            "type": "array",
+            "description": "Endringer etter `afterChangeId`, med laveste `changeId` først.\nHele gruppen med siste `changeId` er med, også ved over\n`pageSize` eller 1000 oppføringer. Behold rekkefølgen mellom\noppføringer med lik `changeId`. En tom liste betyr at ingen\nflere endringer er tilgjengelige nå.\n",
+            "items": {
+              "$ref": "#/components/schemas/ChangelogEntry"
+            }
+          },
+          "nextChangeId": {
+            "$ref": "#/components/schemas/ChangeId",
+            "description": "`changeId` for den siste oppføringen. Hvis `changes` er tom, bruker\nAPI-et `afterChangeId` eller `0` hvis du ikke sendte parameteren.\nBehandle hele siden slik at resultatet ikke går tapt ved avbrudd.\nLagre deretter verdien. Bruk den som `afterChangeId` i neste\nforespørsel.\n"
+          }
+        }
+      },
+      "FiksErrorMessage": {
+        "type": "object",
+        "description": "Lokal kopi av `ErrorMessage` fra Fiks. Feltet `originalPath` bruker\nOpenAPI 3.1-format for tekststreng eller `null`.\n",
+        "externalDocs": {
+          "description": "Kilde til feilmodellen. Skjemaet har ingen avhengighet til kilden.",
+          "url": "https://developers.fiks.ks.no/api/fiks-common.json#/components/schemas/ErrorMessage"
+        },
+        "properties": {
+          "timestamp": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Tidspunkt for feilen, i millisekunder siden Unix-epoken"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32",
+            "description": "HTTP-statuskode."
+          },
+          "error": {
+            "type": "string",
+            "description": "Standardtekst for HTTP-statuskoden."
+          },
+          "errorId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Unik ID for feilen, til bruk ved sporing"
+          },
+          "path": {
+            "type": "string",
+            "description": "URL-stien der feilen oppsto"
+          },
+          "originalPath": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Opprinnelig URL-sti før intern feilhåndtering. Feltet kan være null eller utelatt."
+          },
+          "message": {
+            "type": "string",
+            "description": "Forklaring av feilen i tekst"
+          },
+          "errorCode": {
+            "type": "string",
+            "pattern": "^[A-Z]{1,10}-[0-9]{4}$",
+            "description": "Feilkode med prefiks for tjenesten og fire sifre"
+          },
+          "errorJson": {
+            "type": "string",
+            "deprecated": true,
+            "description": "Eldre feilinformasjon i JSON. Bruk errorDetails i nye tjenester."
+          },
+          "errorDetails": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Maskinlesbare detaljer for feilkoden i errorCode"
+          }
+        }
+      },
+      "ErrorResponse": {
+        "description": "Felles Fiks-feil. Ikke legg inn metadata eller personidentifikatorer i feilsvaret.",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/FiksErrorMessage"
+          },
+          {
+            "type": "object",
+            "required": [
+              "status",
+              "message",
+              "errorCode"
+            ],
+            "properties": {
+              "status": {
+                "type": "integer",
+                "description": "Samme statuskode som i HTTP-svaret",
+                "enum": [
+                  400,
+                  401,
+                  403,
+                  410,
+                  500,
+                  503
+                ]
+              },
+              "message": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Forklaring av feilen uten sensitive verdier"
+              },
+              "errorCode": {
+                "type": "string",
+                "description": "- `CHANGE-0001`: Ugyldig forespørsel\n- `CHANGE-0002`: Manglende eller ugyldig autentisering\n- `CHANGE-0003`: Ingen tilgang\n- `CHANGE-0005`: Nødvendig historikk mangler\n- `CHANGE-0007`: Intern feil\n- `CHANGE-0008`: Midlertidig utilgjengelig\n",
+                "enum": [
+                  "CHANGE-0001",
+                  "CHANGE-0002",
+                  "CHANGE-0003",
+                  "CHANGE-0005",
+                  "CHANGE-0007",
+                  "CHANGE-0008"
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    "responses": {
+      "BadRequest": {
+        "description": "`CHANGE-0001`. Forespørselen er ugyldig, for eksempel ved:\n\n- ugyldig `int64`, negativ verdi eller posisjon etter siste publiserte posisjon\n- ugyldig sidestørrelse\n- ukjente eller gjentatte parametre\n\nRett forespørselen før du prøver på nytt. API-et skal ikke avrunde\neller rette parameterverdier uten å si fra.\n",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "CHANGE-0002. Manglende eller ugyldig autentisering etter avtalt sikkerhetsprofil.",
+        "headers": {
+          "WWW-Authenticate": {
+            "description": "Påkrevd. Angir kravet til autentisering i den avtalte sikkerhetsprofilen.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "`CHANGE-0003`. Klienten er autentisert, men har ikke tilgang til\nloggen i den forespurte tilgangskonteksten. Ikke endre lagret `changeId`.\n",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "Gone": {
+        "description": "`CHANGE-0005`. Nødvendig historikk er slettet. Behold historikken i\nminst 30 døgn fra publisering. Behold eller slett alle oppføringer\nmed samme `changeId` samlet. Svar med en feil hvis API-et ikke kan\nlevere hele gruppen.\n\nSkaff en ny oversikt over gjeldende poster med en tilhørende posisjon\ni loggen. Denne kontrakten beskriver ikke en slik oversikt.\nIkke hopp til den nyeste posisjonen.\n",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            },
+            "examples": {
+              "historyExpired": {
+                "value": {
+                  "status": 410,
+                  "message": "Loggen dekker ikke posisjonen. Et nytt grunnlag kreves.",
+                  "errorCode": "CHANGE-0005"
+                }
+              }
+            }
+          }
+        }
+      },
+      "TooManyRequests": {
+        "description": "For mange forespørsler. Svaret har ingen meldingskropp. Vent så lenge\n`Retry-After` angir, eller lenger. Prøv deretter samme forespørsel på nytt.\n",
+        "headers": {
+          "Retry-After": {
+            "$ref": "#/components/headers/RetryAfter"
+          }
+        }
+      },
+      "InternalServerError": {
+        "description": "CHANGE-0007. Serverfeil. Prøv igjen senere.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "ServiceUnavailable": {
+        "description": "`CHANGE-0008`. Leverandøren kan ikke gi et svar fra ett og samme\ndatagrunnlag nå. Vent så lenge `Retry-After` angir, eller lenger.\n",
+        "headers": {
+          "Retry-After": {
+            "$ref": "#/components/headers/RetryAfter"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,18 @@
+name: OpenAPI Spec CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build-and-deploy:
+    runs-on: [self-hosted, x64]
+    steps:
+      - name: Run OpenAPI Spec CI
+        uses: ks-no/github-actions/open-api-specs@main
+        with:
+          ks_github_app_id: ${{ secrets.KS_RUNNER_APP_ID }}
+          ks_github_app_private_key: ${{ secrets.KS_RUNNER_PRIVATE_KEY }}

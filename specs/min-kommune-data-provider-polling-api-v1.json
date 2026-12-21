@@ -1,0 +1,719 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "min-kommune-data-provider Polling API",
+    "version": "v1",
+    "description": "Min kommune henter gjeldende metadata fra dataleverandører, én mottaker\nom gangen. Mottakeren kan ha flere poster. Oppslaget bruker fødselsnummer,\nD-nummer eller organisasjonsnummer.\n\nKlienten bruker metadataene til å opprette eller oppdatere poster.\nEn slettemarkør med `deleted: true` angir at en post er slettet.\n`meldingMetadata` er et JSON-objekt som følger skjemaet angitt i `versjon`.\nLegg skjemaet for nye metadatatyper til i spesifikasjonen.\n\nSe `POLLING-REGLER.md` for krav til oppslag, sletting og gjenoppretting.\nAvtal og innfør regler for autentisering, tilgangskontroll og skille\nmellom kunders data før du bruker API-et.\n",
+    "contact": {
+      "name": "Fiks brukerstøtte",
+      "url": "https://www.ks.no/fagomrader/digitalisering/utviklingsprosjekter",
+      "email": "fiks@ksdigital.no"
+    }
+  },
+  "servers": [
+    {
+      "url": "https://{hostname}",
+      "description": "Produksjon. Bruk leverandørens avtalte vert.",
+      "variables": {
+        "hostname": {
+          "default": "api.provider.example",
+          "description": "Leverandørens avtalte produksjonsvert."
+        }
+      }
+    },
+    {
+      "url": "https://{hostname}",
+      "description": "Test. Bruk leverandørens avtalte vert.",
+      "variables": {
+        "hostname": {
+          "default": "api.test.provider.example",
+          "description": "Leverandørens avtalte testvert."
+        }
+      }
+    }
+  ],
+  "tags": [
+    {
+      "name": "metadata",
+      "description": "Oppslag av metadata for én kjent mottaker"
+    }
+  ],
+  "paths": {
+    "/api/v1/metadata/queries": {
+      "post": {
+        "tags": [
+          "metadata"
+        ],
+        "operationId": "getMetadataChanges",
+        "summary": "Hent metadata for én mottaker",
+        "description": "Henter gjeldende metadata og slettemarkører for én mottaker uten å\nendre postene. API-et gir bare den nyeste tilstanden for hver post\nmed høyere `changeId` enn forespurt. Bruk `0` ved første oppslag og\nved gjenoppretting for å få alle gjeldende poster og lagrede\nslettemarkører, fordelt på sider.\n\n**Leverandøren:** For hver mottaker og tilgangskontekst skal nye endringer ha høyere\n`changeId` enn posisjonene som allerede er synlige. Gjør alle poster\nmed samme `changeId` tilgjengelige samtidig. Gi dem på samme side.\n\nBruk ett sett med publiserte tilstander for hele siden. Sorter etter\n`changeId`, laveste først. Ved lik `changeId` sorterer du etter `meldingId` i\nleksikografisk UTF-8-byteorden. Velg de første `pageSize` postene,\neller alle hvis det er færre. Ta med resten av gruppen med samme\n`changeId` som den siste valgte posten, også når siden får over\n1000 poster. Svar med en feil hvis API-et ikke kan levere hele gruppen.\n\nGi samme `meldingId` høyst én gang per side. Posten kan dukke opp på\nen ny side hvis den endres. Nye endringer kan bli synlige fra side\ntil side og når klienten gjentar en forespørsel.\n\nSvar med en feil ved manglende tilgang, ufullstendig gjennomgang av\nkilden eller leverandørfeil. Bruk `409 / META-0011` ved tap av dataene\nsom trengs for å bruke `changeId`.\n\n**Klienten:** Behandle hele siden og fullfør endringene i indeksen før\ndu lagrer `nextChangeId`. Send verdien som `changeId` i neste\nforespørsel. Da bekrefter du at alle poster til og med posisjonen er\nbehandlet. Fortsett til `records` er tom. Vent da til neste\npollingrunde. Ikke slett poster bare fordi listen er tom eller\nposten mangler i svaret.\n",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "description": "Én mottaker og posisjonen som oppslaget skal fortsette etter",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MetadataRequest"
+              },
+              "examples": {
+                "singleLookup": {
+                  "summary": "Første oppslag for én mottaker",
+                  "value": {
+                    "eksponertFor": {
+                      "identifikatorType": "FODSELSNUMMER",
+                      "verdi": "00000000000"
+                    },
+                    "changeId": 0
+                  }
+                },
+                "incremental": {
+                  "summary": "Oppslag etter posisjon 40",
+                  "value": {
+                    "eksponertFor": {
+                      "identifikatorType": "FODSELSNUMMER",
+                      "verdi": "00000000000"
+                    },
+                    "changeId": 40,
+                    "pageSize": 100
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Én side. Når `records` er tom, er ingen flere endringer tilgjengelige nå.\n",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetadataResponse"
+                },
+                "examples": {
+                  "intermediatePage": {
+                    "summary": "Første side med pageSize 1. Neste forespørsel bruker changeId 41.",
+                    "value": {
+                      "records": [
+                        {
+                          "meldingId": "5086321f-5063-5d64-a825-a6838d8b2517",
+                          "fiksOrganisasjonId": "22222222-2222-4222-8222-222222222222",
+                          "eksponertFor": {
+                            "identifikatorType": "FODSELSNUMMER",
+                            "verdi": "00000000000"
+                          },
+                          "changeId": 41,
+                          "versjon": "FAKTURA_V1",
+                          "meldingMetadata": {
+                            "tittel": "Første faktura",
+                            "fakturaDato": "2026-11-01",
+                            "forfallDato": "2026-12-01",
+                            "fakturaMottaker": "Eksempelmottaker",
+                            "betalesTil": "Eksempelkommune",
+                            "belop": 100,
+                            "status": "IKKE_BETALT"
+                          }
+                        }
+                      ],
+                      "nextChangeId": 41
+                    }
+                  },
+                  "finalPage": {
+                    "summary": "Neste side etter changeId 41",
+                    "value": {
+                      "records": [
+                        {
+                          "meldingId": "2b8a52a3-b982-5b58-b750-163791f4889a",
+                          "fiksOrganisasjonId": "22222222-2222-4222-8222-222222222222",
+                          "eksponertFor": {
+                            "identifikatorType": "FODSELSNUMMER",
+                            "verdi": "00000000000"
+                          },
+                          "changeId": 42,
+                          "versjon": "FAKTURA_V1",
+                          "meldingMetadata": {
+                            "tittel": "Andre faktura",
+                            "fakturaDato": "2026-11-01",
+                            "forfallDato": "2026-12-01",
+                            "fakturaMottaker": "Eksempelmottaker",
+                            "betalesTil": "Eksempelkommune",
+                            "belop": 200,
+                            "status": "IKKE_BETALT"
+                          }
+                        }
+                      ],
+                      "nextChangeId": 42
+                    }
+                  },
+                  "deleted": {
+                    "summary": "Oppslag som gir en slettemarkør",
+                    "value": {
+                      "records": [
+                        {
+                          "changeId": 43,
+                          "meldingId": "5086321f-5063-5d64-a825-a6838d8b2517",
+                          "fiksOrganisasjonId": "22222222-2222-4222-8222-222222222222",
+                          "versjon": "FAKTURA_V1",
+                          "deleted": true
+                        }
+                      ],
+                      "nextChangeId": 43
+                    }
+                  },
+                  "equalPositionGroup": {
+                    "summary": "pageSize 1 gir to slettemarkører med samme changeId",
+                    "value": {
+                      "records": [
+                        {
+                          "changeId": 44,
+                          "meldingId": "2b8a52a3-b982-5b58-b750-163791f4889a",
+                          "fiksOrganisasjonId": "22222222-2222-4222-8222-222222222222",
+                          "versjon": "MAPPE_V1",
+                          "deleted": true
+                        },
+                        {
+                          "changeId": 44,
+                          "meldingId": "5086321f-5063-5d64-a825-a6838d8b2517",
+                          "fiksOrganisasjonId": "22222222-2222-4222-8222-222222222222",
+                          "versjon": "FAKTURA_V1",
+                          "deleted": true
+                        }
+                      ],
+                      "nextChangeId": 44
+                    }
+                  },
+                  "emptyAfterChanges": {
+                    "summary": "Ingen flere tilgjengelige endringer etter posisjon 42",
+                    "value": {
+                      "records": [],
+                      "nextChangeId": 42
+                    }
+                  },
+                  "emptyInitial": {
+                    "summary": "Første oppslag uten poster. Et tomt svar betyr ikke sletting.",
+                    "value": {
+                      "records": [],
+                      "nextChangeId": 0
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/ResetRequired"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "headers": {
+      "NoStore": {
+        "description": "Påkrevd ved status 200. Ikke mellomlagre svaret.",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "const": "no-store"
+        }
+      },
+      "RetryAfter": {
+        "description": "Påkrevd ved status 429 og 503. Vent minst så mange hele sekunder\nfør du prøver på nytt. Bruk `delay-seconds`-formatet for `Retry-After`.\n",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "pattern": "^[0-9]+$",
+          "examples": [
+            "30"
+          ]
+        }
+      }
+    },
+    "schemas": {
+      "MetadataRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Én mottaker og posisjonen som oppslaget skal fortsette etter",
+        "required": [
+          "eksponertFor",
+          "changeId"
+        ],
+        "properties": {
+          "eksponertFor": {
+            "$ref": "#/components/schemas/PollingEksponertFor"
+          },
+          "changeId": {
+            "$ref": "#/components/schemas/ChangeId",
+            "description": "Oppslaget gir bare poster med høyere posisjon for denne mottakeren\nog tilgangskonteksten. Bruk `0` første gang. Bruk deretter\n`nextChangeId` fra den siste siden du har behandlet. Da bekrefter\ndu at resultatet til og med denne posisjonen ikke går tapt ved avbrudd.\n"
+          },
+          "pageSize": {
+            "type": "integer",
+            "description": "Ønsket antall poster per side. Alle leverandører støtter 1–1000.\nHele gruppen med siste `changeId` er med, også ved over 1000 poster.\n",
+            "minimum": 1,
+            "maximum": 1000,
+            "default": 100
+          }
+        }
+      },
+      "PollingEksponertFor": {
+        "description": "Mottaker i formatet til Index API. Send D-numre med\n`identifikatorType: FODSELSNUMMER`. API-et behandler dem som fødselsnumre.\nMønstrene kontrollerer antall sifre, ikke tildeling, kontrollsifre\neller fødselsdato.\n",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EksponertFor"
+          },
+          {
+            "properties": {
+              "identifikatorType": {
+                "enum": [
+                  "FODSELSNUMMER",
+                  "ORGANISASJONSNUMMER"
+                ]
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "identifikatorType": {
+                  "const": "ORGANISASJONSNUMMER"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "verdi": {
+                  "pattern": "^[0-9]{9}$"
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "verdi": {
+                  "pattern": "^[0-9]{11}$"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "ChangeId": {
+        "type": "integer",
+        "format": "int64",
+        "minimum": 0,
+        "maximum": 9223372036854775807,
+        "description": "Ikke-negativt 64-biters heltall for én mottaker og tilgangskontekst.\n`0` er startposisjonen. Endringer har en verdi over `0`.\nBruk sekvensnummer eller tidsstempel i en avtalt enhet.\nKlienten må beholde den nøyaktige verdien, også når den leser JSON.\n",
+        "examples": [
+          0,
+          42,
+          1700000000000
+        ]
+      },
+      "MetadataResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Én side for mottakeren i forespørselen",
+        "required": [
+          "records",
+          "nextChangeId"
+        ],
+        "properties": {
+          "records": {
+            "type": "array",
+            "description": "Siste tilstand per post. Alle poster med samme `changeId` som den\nsiste valgte posten er med. En tom liste betyr at ingen flere\nendringer er tilgjengelige nå.\n",
+            "items": {
+              "$ref": "#/components/schemas/MetadataRecord"
+            }
+          },
+          "nextChangeId": {
+            "$ref": "#/components/schemas/ChangeId",
+            "description": "`changeId` for den siste posten. Når `records` er tom, bruker API-et\n`changeId` fra forespørselen. Lagre verdien etter at du har behandlet\nhele siden og fullført endringene i indeksen.\n"
+          }
+        }
+      },
+      "MetadataRecord": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Siste tilstand for en post. Posten inneholder alle metadata eller en\nslettemarkør. API-et gir ikke delvise oppdateringer.\n",
+        "externalDocs": {
+          "description": "Se IndexMeldingV2 i Innsyn Index API v2.",
+          "url": "https://developers.fiks.ks.no/api/innsyn-index-api-v2.json"
+        },
+        "required": [
+          "meldingId",
+          "fiksOrganisasjonId",
+          "changeId",
+          "versjon"
+        ],
+        "properties": {
+          "meldingId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Globalt unik UUID for en kildepost og én mottaker. Bruk en egen ID\nfor hver mottaker. Behold ID-en ved oppdatering, sletting,\ngjenoppretting og gjentatte oppslag. Behold også\n`fiksOrganisasjonId` og meldingstype for samme ID.\n"
+          },
+          "fiksOrganisasjonId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "UUID for Fiks-organisasjonen som har ansvar for indekseringen.\nDette er ikke organisasjonsnummeret i forespørselens `eksponertFor`.\nIkke lag UUID-en fra mottakerens identifikator.\n"
+          },
+          "eksponertFor": {
+            "$ref": "#/components/schemas/PollingEksponertFor",
+            "description": "Samme mottaker som i forespørselen, i formatet til Index API v2.\nUtelat feltet ved sletting.\n"
+          },
+          "changeId": {
+            "$ref": "#/components/schemas/ChangeId",
+            "minimum": 1,
+            "description": "Posisjonen der leverandøren publiserte tilstanden for mottakeren.\nBruk posisjonen da slettingen ble publisert, ikke et eldre\nslettetidspunkt fra kilden. Poster kan ha samme posisjon.\nNy tilstand for samme `meldingId` skal ha høyere posisjon.\n"
+          },
+          "deleted": {
+            "type": "boolean",
+            "default": false,
+            "description": "`true` angir sletting. `false` eller utelatt felt angir opprettelse\neller oppdatering. Utelat `eksponertFor` og `meldingMetadata` ved\nsletting.\n"
+          },
+          "versjon": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Metadatatype og versjon, som angir hvilket skjema posten følger.\nBruk samme verdi i `versjon` i Index API. Andre verdier enn dem\npå listen er tillatt. Index API må støtte verdien før indeksering.\n",
+            "anyOf": [
+              {
+                "enum": [
+                  "FAKTURA_V1",
+                  "MAPPE_V1",
+                  "JOURNALPOST_V1",
+                  "BARNEVERN_MAPPE_V1",
+                  "BARNEVERN_JOURNALPOST_V1",
+                  "INNSENDT_SKJEMA_V1",
+                  "SKJEMAKLADD_V1"
+                ]
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "meldingMetadata": {
+            "$ref": "#/components/schemas/DomainMetadata",
+            "description": "Alle metadata for posten, som et JSON-objekt. Følg skjemaet\nsom `versjon` angir. Gjør objektet om til JSON i UTF-8. Kod\nteksten med Base64 før du sender den til Index API v2.\nObjektet erstatter hele `meldingMetadata` for samme `meldingId`.\nFelt som mangler i det nye objektet, blir ikke beholdt.\n"
+          }
+        },
+        "oneOf": [
+          {
+            "description": "Opprettelse eller oppdatering.",
+            "required": [
+              "eksponertFor",
+              "meldingMetadata"
+            ],
+            "properties": {
+              "deleted": {
+                "const": false
+              }
+            }
+          },
+          {
+            "description": "Sletting for alle støttede metadatatyper",
+            "required": [
+              "deleted"
+            ],
+            "properties": {
+              "deleted": {
+                "const": true
+              }
+            },
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "eksponertFor"
+                  ]
+                },
+                {
+                  "required": [
+                    "meldingMetadata"
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "EksponertFor": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Mottakerens identifikator i formatet til Innsyn Index API v2",
+        "required": [
+          "identifikatorType",
+          "verdi"
+        ],
+        "properties": {
+          "identifikatorType": {
+            "type": "string",
+            "description": "Type identifikator fra Index API v2",
+            "enum": [
+              "ORGANISASJONSNUMMER",
+              "FODSELSNUMMER",
+              "MATRIKKELNUMMER",
+              "OFFENTLIG"
+            ]
+          },
+          "verdi": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Mottakerens identifikator som tekststreng"
+          }
+        }
+      },
+      "DomainMetadata": {
+        "description": "`versjon` angir hvilket av de publiserte skjemaene metadataene følger.\nSkjemaene bruker JSON Schema 2019-09 og har egne relative referanser.\n",
+        "oneOf": [
+          {
+            "$ref": "https://api.fiks.ks.no/innsyn/schema/domain/faktura.v1.json"
+          },
+          {
+            "$ref": "https://api.fiks.ks.no/innsyn/schema/domain/mappe/mappe.v1.json"
+          },
+          {
+            "$ref": "https://api.fiks.ks.no/innsyn/schema/domain/barnevern/mappe.v1.json"
+          },
+          {
+            "$ref": "https://api.fiks.ks.no/innsyn/schema/domain/mappe/journalpost.v1.json"
+          },
+          {
+            "$ref": "https://api.fiks.ks.no/innsyn/schema/domain/barnevern/journalpost.v1.json"
+          },
+          {
+            "$ref": "https://api.fiks.ks.no/innsyn/schema/domain/innsendt.skjema.v1.json"
+          },
+          {
+            "$ref": "https://api.fiks.ks.no/innsyn/schema/domain/skjema.kladd.v1.json"
+          }
+        ]
+      },
+      "FiksErrorMessage": {
+        "type": "object",
+        "description": "Lokal kopi av `ErrorMessage` fra Fiks. Feltet `originalPath` bruker\nOpenAPI 3.1-format for tekststreng eller `null`.\n",
+        "externalDocs": {
+          "description": "Kilde til feilmodellen. Skjemaet har ingen avhengighet til kilden.",
+          "url": "https://developers.fiks.ks.no/api/fiks-common.json#/components/schemas/ErrorMessage"
+        },
+        "properties": {
+          "timestamp": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Tidspunkt for feilen, i millisekunder siden Unix-epoken"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32",
+            "description": "HTTP-statuskode."
+          },
+          "error": {
+            "type": "string",
+            "description": "Standardtekst for HTTP-statuskoden."
+          },
+          "errorId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Unik ID for feilen, til bruk ved sporing"
+          },
+          "path": {
+            "type": "string",
+            "description": "URL-stien der feilen oppsto"
+          },
+          "originalPath": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Opprinnelig URL-sti før intern feilhåndtering. Feltet kan være null eller utelatt."
+          },
+          "message": {
+            "type": "string",
+            "description": "Forklaring av feilen i tekst"
+          },
+          "errorCode": {
+            "type": "string",
+            "pattern": "^[A-Z]{1,10}-[0-9]{4}$",
+            "description": "Feilkode med prefiks for tjenesten og fire sifre"
+          },
+          "errorJson": {
+            "type": "string",
+            "deprecated": true,
+            "description": "Eldre feilinformasjon i JSON. Bruk errorDetails i nye tjenester."
+          },
+          "errorDetails": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Maskinlesbare detaljer for feilkoden i errorCode"
+          }
+        }
+      },
+      "ErrorResponse": {
+        "description": "Felles Fiks-feil med `status`, `message` og `errorCode`.\nIkke legg inn personidentifikatorer eller metadata i meldinger eller\ndetaljer. Feilskjemaet viser bare til skjemaer i denne filen.\n",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/FiksErrorMessage"
+          },
+          {
+            "type": "object",
+            "required": [
+              "status",
+              "message",
+              "errorCode"
+            ],
+            "properties": {
+              "status": {
+                "type": "integer",
+                "description": "Samme statuskode som i HTTP-svaret",
+                "enum": [
+                  400,
+                  401,
+                  403,
+                  409,
+                  500,
+                  503
+                ]
+              },
+              "message": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Forklaring av feilen uten sensitive verdier"
+              },
+              "errorCode": {
+                "type": "string",
+                "description": "- `META-0001`: Ugyldig forespørsel\n- `META-0003`: Manglende eller ugyldig autentisering\n- `META-0004`: Ingen tilgang\n- `META-0009`: Intern feil\n- `META-0010`: Midlertidig utilgjengelig\n- `META-0011`: Leverandøren har mistet dataene som trengs for å bruke `changeId`\n",
+                "enum": [
+                  "META-0001",
+                  "META-0003",
+                  "META-0004",
+                  "META-0009",
+                  "META-0010",
+                  "META-0011"
+                ]
+              },
+              "errorDetails": {
+                "type": "object",
+                "description": "Maskinlesbare detaljer uten sensitive verdier."
+              }
+            }
+          }
+        ]
+      }
+    },
+    "responses": {
+      "BadRequest": {
+        "description": "`META-0001`. Forespørselen eller `changeId` er ugyldig. Svaret har\ningen delresultater.\n",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "META-0003. Autentisering mangler eller er ugyldig.\n",
+        "headers": {
+          "WWW-Authenticate": {
+            "description": "Påkrevd. Angir kravet til autentisering i den avtalte sikkerhetsprofilen.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "`META-0004`. Klienten er autentisert, men har ikke tilgang til\nmottakeren eller tilgangskonteksten. Avvis forespørselen uten å røpe\nom mottakeren finnes eller har poster. Ikke endre lagret `changeId`.\n",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "ResetRequired": {
+        "description": "`META-0011`. Leverandøren må oppdage hvis den har mistet dataene den\ntrenger for å bruke `changeId`. Svar med `409` i stedet for et\nufullstendig resultat.\n",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            },
+            "examples": {
+              "reset": {
+                "value": {
+                  "status": 409,
+                  "message": "Leverandøren har mistet nødvendig synkroniseringstilstand.",
+                  "errorCode": "META-0011"
+                }
+              }
+            }
+          }
+        }
+      },
+      "TooManyRequests": {
+        "description": "For mange forespørsler. Svaret har ingen meldingskropp. Vent så lenge\n`Retry-After` angir, eller lenger. Prøv deretter samme forespørsel på nytt.\n",
+        "headers": {
+          "Retry-After": {
+            "$ref": "#/components/headers/RetryAfter"
+          }
+        }
+      },
+      "InternalServerError": {
+        "description": "META-0009. Serverfeil. Prøv igjen senere.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "ServiceUnavailable": {
+        "description": "`META-0010`. Leverandøren kan ikke gi et svar fra ett og samme\ndatagrunnlag nå. Vent så lenge `Retry-After` angir, eller lenger.\nPrøv deretter samme forespørsel på nytt.\n",
+        "headers": {
+          "Retry-After": {
+            "$ref": "#/components/headers/RetryAfter"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      }
+    }
+  }
+}
