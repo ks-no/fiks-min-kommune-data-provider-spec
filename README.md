@@ -17,22 +17,23 @@ Spesifikasjonene er kontrakten. De viser felt, feilkoder og eksempler.
 Denne filen gir en oversikt. Presentasjonen i PDF og PowerPoint beskriver en
 eldre kontrakt.
 
-## Slik implementerer du API-et
+## Slik lager du API-et
 
-1. Velg API ut fra tabellen over.
-2. Lag en tabell for publiserte poster. Se [Datamodell](#datamodell).
-3. Lag en publiseringsjobb som tildeler `changeId`. Se
-   [Tildele `changeId`](#tildele-changeid).
-4. Lag endepunktet. Se
-   [Implementere Metadata Polling API](#implementere-metadata-polling-api) eller
-   [Implementere Metadata Changelog API](#implementere-metadata-changelog-api).
+Denne dokumentasjonen beskriver hva API-et må gjøre. Du velger selv teknologi
+og hvordan du lager det.
+
+1. Velg ett av API-ene ut fra tabellen over.
+2. Gi postene innholdet som [Felles krav til postene](#felles-krav-til-postene)
+   beskriver.
+3. Tildel `changeId` slik at kravene i
+   [Tildele `changeId`](#tildele-changeid) er oppfylt.
+4. Gi svarene som seksjonen for API-et beskriver:
+   [Metadata Polling API](#metadata-polling-api) eller
+   [Metadata Changelog API](#metadata-changelog-api).
 5. Kontroller Maskinporten-tokenet og tilgangen ved hver forespørsel. Se
    [Tilgang og sikkerhet](#tilgang-og-sikkerhet).
 6. Kontroller svarene mot spesifikasjonen i testmiljøet før du tar API-et i
    bruk i produksjon.
-
-Stegene beskriver én måte å lage API-et på. Du kan velge en annen løsning hvis
-den oppfyller kravene i spesifikasjonen.
 
 ### Konfigurasjon
 
@@ -42,11 +43,11 @@ Gjør disse verdiene konfigurerbare. Bruk egne verdier for test og produksjon.
 - utstederen (`iss`) og signeringsnøklene til Maskinporten
 - audience-verdien (`aud`) for API-et
 - scopet
-- KS Digitals organisasjonsnummer
 - hvilke kunder og data klienten har tilgang til
 
-Scopet og KS Digitals organisasjonsnummer er ikke fastsatt ennå. Klienten
-sender ikke Maskinporten-token ennå.
+KS Digitals organisasjonsnummer er `931796003`. Verdien er den samme i test og
+produksjon. Scopet er ikke fastsatt ennå. Klienten sender ikke
+Maskinporten-token ennå.
 
 ## Felles krav til postene
 
@@ -70,49 +71,21 @@ begge API-ene.
 ### Metadatatyper
 
 `versjon` angir metadatatypen og skjemaversjonen. `meldingMetadata` skal følge
-skjemaet for verdien. Skjemaene ligger i `fiks-innsyn-json-schema/schema/domain`.
+skjemaet for verdien. Skjemaene ligger i
+[`schema/domain` i fiks-innsyn-json-schema](https://github.com/ks-no/fiks-innsyn-json-schema/tree/main/schema/domain).
 
 | `versjon` | Skjema |
 | --- | --- |
-| `FAKTURA_V1` | `faktura.v1.json` |
-| `MAPPE_V1` | `mappe/mappe.v1.json` |
-| `JOURNALPOST_V1` | `mappe/journalpost.v1.json` |
-| `BARNEVERN_MAPPE_V1` | `barnevern/mappe.v1.json` |
-| `BARNEVERN_JOURNALPOST_V1` | `barnevern/journalpost.v1.json` |
-| `INNSENDT_SKJEMA_V1` | `innsendt.skjema.v1.json` |
-| `SKJEMAKLADD_V1` | `skjema.kladd.v1.json` |
+| `FAKTURA_V1` | [`faktura.v1.json`](https://github.com/ks-no/fiks-innsyn-json-schema/blob/main/schema/domain/faktura.v1.json) |
+| `MAPPE_V1` | [`mappe/mappe.v1.json`](https://github.com/ks-no/fiks-innsyn-json-schema/blob/main/schema/domain/mappe/mappe.v1.json) |
+| `JOURNALPOST_V1` | [`mappe/journalpost.v1.json`](https://github.com/ks-no/fiks-innsyn-json-schema/blob/main/schema/domain/mappe/journalpost.v1.json) |
+| `BARNEVERN_MAPPE_V1` | [`barnevern/mappe.v1.json`](https://github.com/ks-no/fiks-innsyn-json-schema/blob/main/schema/domain/barnevern/mappe.v1.json) |
+| `BARNEVERN_JOURNALPOST_V1` | [`barnevern/journalpost.v1.json`](https://github.com/ks-no/fiks-innsyn-json-schema/blob/main/schema/domain/barnevern/journalpost.v1.json) |
+| `INNSENDT_SKJEMA_V1` | [`innsendt.skjema.v1.json`](https://github.com/ks-no/fiks-innsyn-json-schema/blob/main/schema/domain/innsendt.skjema.v1.json) |
+| `SKJEMAKLADD_V1` | [`skjema.kladd.v1.json`](https://github.com/ks-no/fiks-innsyn-json-schema/blob/main/schema/domain/skjema.kladd.v1.json) |
 
 Andre verdier er tillatt, men Fiks Innsyn må støtte verdien før klienten kan
 indeksere posten.
-
-## Datamodell
-
-Lagre hver publisert tilstand som en rad i en tabell. Tabellen under er et
-forslag. Kolonnenavnene er bare eksempler.
-
-| Kolonne | Innhold |
-| --- | --- |
-| `change_id` | `changeId`, som `bigint` |
-| `melding_id` | `meldingId` |
-| `fiks_organisasjon_id` | `fiksOrganisasjonId` |
-| `mottaker_type`, `mottaker_verdi` | `eksponertFor` |
-| `versjon` | `versjon` |
-| `melding_metadata` | `meldingMetadata` som JSON. Tom ved sletting. |
-| `deleted` | `true` for en slettemarkør |
-| `tilgangskontekst` | kunden eller dataene raden tilhører |
-| `publisert` | tidspunktet da publiseringsjobben skrev raden |
-
-Behold mottakeren i raden også for en slettemarkør. Metadata Polling API
-trenger mottakeren for å finne markøren. Utelat `eksponertFor` bare i svaret.
-
-Lag en egen tabell som kobler kildepostens ID og mottakeren til `meldingId`.
-Lag en tilfeldig UUID (versjon 4) første gang du ser kombinasjonen. Bruk
-deretter samme `meldingId` hver gang.
-
-- Metadata Polling API: Behold én rad per `meldingId`. Oppdater raden ved
-  hver endring.
-- Metadata Changelog API: Legg til en ny rad for hver endring. Ikke endre
-  rader som er publisert.
 
 ## Felles krav til posisjonen `changeId`
 
@@ -137,30 +110,32 @@ støtte verdier fra 1 til 1000. Standardverdien er 100.
 
 ### Tildele `changeId`
 
-En databasesekvens alene er ikke nok. To transaksjoner kan få 41 og 42, og
-transaksjonen med 42 kan bli fullført først. Klienten leser da 42 og lagrer
-posisjonen. Når 41 blir synlig, ber klienten bare om poster etter 42, og 41
-går tapt.
+Tildelingen av `changeId` må oppfylle disse kravene:
 
-Bruk derfor en utboks (outbox) og én publiseringsjobb:
+1. Tildel `changeId` når endringen blir synlig for klienten. Ikke tildel den
+   når kildesystemet lager endringen.
+2. Gi hver ny verdi en høyere verdi enn alle verdier som klienten allerede kan
+   se.
+3. Gjør en verdi synlig bare når alle lavere verdier er synlige. En endring
+   med lavere `changeId` må aldri bli synlig senere.
+4. Gjør alle poster med samme `changeId` synlige samtidig.
+5. Ikke legg poster til en `changeId` som er synlig.
+6. Ikke bruk en verdi på nytt, heller ikke etter omstart eller gjenoppretting.
 
-1. Skriv endringen til en utbokstabell i samme transaksjon som endringen i
-   kildesystemet.
-2. La én publiseringsjobb lese fullførte rader fra utboksen.
-3. Start en transaksjon i jobben, og ta en lås som bare én jobb kan ha.
-4. Tildel én ny `changeId` til gruppen. Verdien må være høyere enn alle
-   tidligere publiserte verdier.
-5. Skriv alle radene i gruppen til tabellen for publiserte poster.
-6. Fjern radene fra utboksen i samme transaksjon.
-7. Fullfør transaksjonen (commit).
+Krav 3 er det vanligste problemet. En databasesekvens alene oppfyller ikke
+kravet. To transaksjoner kan få 41 og 42, og transaksjonen med 42 kan bli
+fullført først. Klienten leser da 42 og lagrer posisjonen. Når 41 blir
+synlig, ber klienten bare om poster etter 42, og 41 går tapt.
 
-Klienten ser da hele gruppen samtidig, og nye grupper får alltid høyere
-`changeId`. Bruker du et tidsstempel som `changeId`, tildeler du det i steg 4.
-Bruk aldri en lavere eller lik verdi som forrige gruppe, også når klokken går
-tilbake.
+Hvis flere prosesser eller transaksjoner kan tildele verdier, må bare én av
+dem tildele og gjøre verdier synlige om gangen. Bruk for eksempel en lås i
+databasen.
 
-Ved sletting tildeler du en ny `changeId` da publiseringsjobben publiserer
-slettingen. Ikke bruk et eldre slettetidspunkt fra kilden.
+Bruker du et tidsstempel som `changeId`, gjelder de samme kravene. Bruk aldri
+en lavere eller lik verdi som forrige gruppe, også når klokken går tilbake.
+
+Ved sletting tildeler du en ny `changeId` når slettingen blir synlig for
+klienten. Ikke bruk et eldre slettetidspunkt fra kilden.
 
 ## Metadata Polling API
 
@@ -168,61 +143,56 @@ slettingen. Ikke bruk et eldre slettetidspunkt fra kilden.
 én mottaker. Klienten sender mottakeren i `eksponertFor` og posisjonen i
 `changeId`.
 
-- Ved `changeId: 0` gir du en fullstendig oversikt over gjeldende poster for
-  mottakeren. Ta med slettemarkører som du fortsatt har lagret.
-- Ved en høyere `changeId` gir du bare den nyeste tilstanden for poster med
-  høyere `changeId`.
-- Gi samme `meldingId` høyst én gang per side.
-- Sorter etter `changeId`, laveste først. Ved lik `changeId` sorterer du etter
-  `meldingId` i leksikografisk UTF-8-byteorden.
-- Behold en slettemarkør i minst 30 dager. Behold den også til klienten har
-  bekreftet at den er behandlet. Se
-  [Bekreftelse fra klienten](#bekreftelse-fra-klienten).
-- Svar med `409 / META-0011` hvis du har mistet dataene du trenger for å bruke
-  `changeId`.
-
 [Reglene for Metadata Polling API](POLLING-REGLER.md) beskriver hvordan du
 finner slettinger, håndterer bytte av mottaker og støtter gjenoppretting.
 
-### Implementere Metadata Polling API
+### Forespørselen
 
-Behandle hver forespørsel slik:
+Kontroller forespørselen i denne rekkefølgen:
 
 1. Kontroller tokenet. Se [Tilgang og sikkerhet](#tilgang-og-sikkerhet).
-2. Kontroller at klienten har tilgang til mottakeren. Svar med
-   `403 / META-0004` hvis den ikke har det.
+   Svar med `401 / META-0003` hvis tokenet er ugyldig.
+2. Kontroller at klienten har tilgang til mottakeren og tilgangskonteksten.
+   Svar med `403 / META-0004` hvis den ikke har det.
 3. Kontroller kroppen. `changeId` må være et heltall fra 0 til
-   9223372036854775807. `pageSize` må være fra 1 til 1000. Svar med
-   `400 / META-0001` ved ugyldige verdier.
-4. Start en lesetransaksjon som ser samme datagrunnlag hele tiden (for
-   eksempel `REPEATABLE READ` i PostgreSQL).
-5. Hent de første postene. Se spørringen under.
-6. Hvis du fikk poster, hent resten av gruppen med samme `changeId` som den
-   siste posten.
-7. Sett `nextChangeId` til `changeId` for den siste posten. Hvis listen er tom,
-   bruker du `changeId` fra forespørselen.
-8. Svar med `200` og `Cache-Control: no-store`.
+   9223372036854775807. `pageSize` må være fra 1 til 1000. Standardverdien er
+   100. Svar med `400 / META-0001` ved ugyldige verdier.
 
-```sql
--- Steg 5
-SELECT * FROM publisert_post
-WHERE tilgangskontekst = :kontekst
-  AND mottaker_type = :type AND mottaker_verdi = :verdi
-  AND change_id > :changeId
-ORDER BY change_id, melding_id COLLATE "C"
-LIMIT :pageSize;
+### Svaret
 
--- Steg 6
-SELECT * FROM publisert_post
-WHERE tilgangskontekst = :kontekst
-  AND mottaker_type = :type AND mottaker_verdi = :verdi
-  AND change_id = :sisteChangeId
-  AND melding_id COLLATE "C" > :sisteMeldingId
-ORDER BY melding_id COLLATE "C";
-```
+Et svar med status `200` må oppfylle disse kravene:
 
-`COLLATE "C"` gir byteorden i PostgreSQL. Bruk tilsvarende sortering i andre
-databaser.
+- Siden har bare poster for mottakeren i forespørselen, i tilgangskonteksten
+  til klienten.
+- Siden har bare poster med høyere `changeId` enn verdien i forespørselen.
+- Ved `changeId: 0` gir sidene til sammen alle gjeldende poster for
+  mottakeren og alle slettemarkører som du fortsatt har lagret.
+- Hver post viser den nyeste tilstanden. Samme `meldingId` er høyst én gang
+  på siden.
+- Postene er sortert etter `changeId`, laveste først. Ved lik `changeId` er de
+  sortert etter `meldingId` i leksikografisk UTF-8-byteorden.
+- Siden har de første `pageSize` postene, eller alle hvis det er færre.
+- Siden har også resten av postene med samme `changeId` som den siste posten.
+  Dette gjelder også når siden får mer enn `pageSize` eller 1000 poster.
+- Hele siden bygger på ett og samme sett med publiserte tilstander.
+- `nextChangeId` er `changeId` for den siste posten. Hvis `records` er tom,
+  er `nextChangeId` lik `changeId` i forespørselen.
+- Svaret har headeren `Cache-Control: no-store`.
+
+Svar med en feil i stedet for en ufullstendig side:
+
+- `409 / META-0011` hvis du har mistet dataene du trenger for å bruke
+  `changeId`. Et eksempel er en sikkerhetskopi som mangler publiserte
+  endringer.
+- `503 / META-0010` med `Retry-After` hvis du ikke kan gi et svar fra ett og
+  samme datagrunnlag nå.
+- En feil, for eksempel `500 / META-0009`, hvis gjennomgangen av kilden feiler
+  eller er ufullstendig, eller hvis du ikke kan gi hele gruppen.
+
+### Slettemarkører
+
+Behold en slettemarkør i minst 30 dager. Behold den også til klienten har
+bekreftet at den er behandlet.
 
 #### Bekreftelse fra klienten
 
@@ -239,18 +209,12 @@ neste forespørsel for samme mottaker:
 En forespørsel med `changeId: 43` betyr at klienten har behandlet alle poster
 for mottakeren med `changeId` 43 eller lavere.
 
-Gjør dette i API-et:
+API-et må derfor huske den høyeste `changeId` som klienten har sendt for hver
+mottaker og tilgangskontekst. Det er den bekreftede verdien. En lavere verdi
+endrer ikke den bekreftede verdien. Dette gjelder også `changeId: 0` ved
+gjenoppretting.
 
-1. Kontroller tokenet, tilgangen og kroppen. Se steg 1–3 over.
-2. Les `changeId` fra forespørselen.
-3. Sammenlign verdien med den bekreftede verdien du har lagret for mottakeren
-   og tilgangskonteksten.
-4. Lagre den nye verdien hvis den er høyere. Ikke lagre en lavere verdi.
-
-Klienten sender `changeId: 0` ved gjenoppretting. Behold da den bekreftede
-verdien du har lagret.
-
-En jobb kan slette en slettemarkør når begge disse vilkårene er oppfylt:
+Du kan slette en slettemarkør når begge disse vilkårene er oppfylt:
 
 - Slettemarkøren er minst 30 dager gammel.
 - Den bekreftede verdien for mottakeren og tilgangskonteksten er lik eller
@@ -258,14 +222,10 @@ En jobb kan slette en slettemarkør når begge disse vilkårene er oppfylt:
 
 Eksempel: En slettemarkør har `changeId` 43 og er 31 dager gammel. Den
 bekreftede verdien er 42. Behold markøren. Neste forespørsel har
-`changeId: 43`. Nå kan jobben slette markøren.
+`changeId: 43`. Nå kan du slette markøren.
 
 Hvis klienten ikke sender en ny forespørsel for mottakeren, er markøren ikke
 bekreftet. Behold markøren.
-
-Svar med `409 / META-0011` hvis du har mistet dataene du trenger for å bruke
-`changeId`. Et eksempel er at du har lest inn en sikkerhetskopi som mangler
-publiserte endringer.
 
 ## Metadata Changelog API
 
@@ -273,98 +233,199 @@ publiserte endringer.
 posisjon 40. Forespørselen har ikke et mottakerfilter. Tilgangen klienten har,
 avgjør hvilke oppføringer klienten får.
 
-- Gi hver endring av en post som en egen oppføring.
-- Sorter etter `changeId`, laveste først. Ikke hopp over oppføringer.
-- Ikke endre innholdet eller rekkefølgen i publiserte oppføringer.
-- Ikke legg til oppføringer i en publisert gruppe.
-- Ikke nullstill loggen.
-- Behold historikken i minst 30 døgn fra publisering. Behold eller slett alle
-  oppføringer med samme `changeId` samlet.
-- Svar med `410 / CHANGE-0005` hvis klienten ber om historikk som er slettet.
-- Svar med `400 / CHANGE-0001` ved ukjente eller gjentatte URL-parametre.
+### Loggen
+
+Loggen må oppfylle disse kravene:
+
+- Hver endring av en post er en egen oppføring.
+- Opprettelser og oppdateringer har hele `meldingMetadata`.
+- Innholdet og rekkefølgen i publiserte oppføringer endres ikke.
+- Ingen oppføringer blir lagt til i en publisert gruppe.
+- Loggen blir aldri nullstilt.
+- Historikken er lagret i minst 30 døgn fra publisering.
+- Alle oppføringer med samme `changeId` blir beholdt eller slettet samlet.
 
 Klienten trenger enten en logg med alle relevante opprettelser, eller en
 oversikt over gjeldende poster med en tilhørende posisjon i loggen. API-et gir
 ikke en slik oversikt. Har kildesystemet poster fra før du starter loggen,
 legger du inn en opprettelse for hver gjeldende post når du starter loggen.
 
-### Implementere Metadata Changelog API
+### Forespørselen
 
-Lagre et internt løpenummer for hver oppføring. Det holder rekkefølgen fast
-mellom oppføringer med samme `changeId`.
-
-Behandle hver forespørsel slik:
+Kontroller forespørselen i denne rekkefølgen:
 
 1. Kontroller tokenet. Se [Tilgang og sikkerhet](#tilgang-og-sikkerhet).
-2. Finn tilgangskonteksten til klienten. Svar med `403 / CHANGE-0003` hvis
-   klienten ikke har tilgang til loggen.
-3. Avvis andre URL-parametre enn `afterChangeId` og `pageSize`. Avvis også
-   gjentatte parametre. Svar med `400 / CHANGE-0001`.
-4. Kontroller at `afterChangeId` er et heltall fra 0 til den siste publiserte
-   posisjonen. Kontroller at `pageSize` er fra 1 til 1000. Ikke avrund eller
-   rett verdiene. Svar med `400 / CHANGE-0001` ved ugyldige verdier.
-5. Svar med `410 / CHANGE-0005` hvis `afterChangeId` er lavere enn den høyeste
-   `changeId` du har slettet fra loggen.
-6. Start en lesetransaksjon som ser samme datagrunnlag hele tiden.
-7. Hent de første oppføringene. Se spørringen under.
-8. Hvis du fikk oppføringer, hent resten av gruppen med samme `changeId` som
-   den siste oppføringen.
-9. Sett `nextChangeId` til `changeId` for den siste oppføringen. Hvis listen er
-   tom, bruker du `afterChangeId`, eller `0` hvis parameteren mangler.
-10. Svar med `200` og `Cache-Control: no-store`.
+   Svar med `401 / CHANGE-0002` hvis tokenet er ugyldig.
+2. Kontroller at klienten har tilgang til loggen i tilgangskonteksten. Svar
+   med `403 / CHANGE-0003` hvis den ikke har det.
+3. Kontroller URL-parametrene. Svar med `400 / CHANGE-0001` i disse
+   tilfellene:
+   - en annen parameter enn `afterChangeId` og `pageSize`
+   - en gjentatt parameter
+   - `afterChangeId` er ikke et heltall fra 0 til den siste publiserte
+     posisjonen
+   - `pageSize` er ikke fra 1 til 1000
+4. Svar med `410 / CHANGE-0005` hvis oppføringer etter `afterChangeId` er
+   slettet fra loggen.
 
-```sql
--- Steg 7
-SELECT * FROM endringslogg
-WHERE tilgangskontekst = :kontekst
-  AND change_id > :afterChangeId
-ORDER BY change_id, lopenummer
-LIMIT :pageSize;
+Ikke avrund eller rett parameterverdiene. Uten `afterChangeId` starter
+oppslaget ved `0`. Standardverdien for `pageSize` er 100.
 
--- Steg 8
-SELECT * FROM endringslogg
-WHERE tilgangskontekst = :kontekst
-  AND change_id = :sisteChangeId
-  AND lopenummer > :sisteLopenummer
-ORDER BY lopenummer;
-```
+### Svaret
 
-Lag en jobb som sletter gamle oppføringer:
+Et svar med status `200` må oppfylle disse kravene:
 
-1. Finn grupper der alle oppføringene er publisert for minst 30 døgn siden.
-2. Slett hele grupper. Ikke slett bare en del av en gruppe.
-3. Lagre den høyeste `changeId` du slettet, i samme transaksjon. Steg 5 over
-   bruker verdien.
+- Siden har bare oppføringer i tilgangskonteksten til klienten.
+- Siden har bare oppføringer med høyere `changeId` enn `afterChangeId`.
+- Oppføringene er sortert etter `changeId`, laveste først. Ingen oppføringer
+  er hoppet over.
+- Oppføringer med samme `changeId` har alltid samme rekkefølge.
+- Siden har de første `pageSize` oppføringene, eller alle hvis det er færre.
+- Siden har også resten av oppføringene med samme `changeId` som den siste
+  oppføringen. Dette gjelder også når siden får mer enn `pageSize` eller 1000
+  oppføringer.
+- Hele siden bygger på ett og samme datagrunnlag.
+- `nextChangeId` er `changeId` for den siste oppføringen. Hvis `changes` er
+  tom, er `nextChangeId` lik `afterChangeId`, eller `0` hvis parameteren
+  mangler.
+- Svaret har headeren `Cache-Control: no-store`.
+
+Svar med en feil i stedet for en ufullstendig side:
+
+- `503 / CHANGE-0008` med `Retry-After` hvis du ikke kan gi et svar fra ett og
+  samme datagrunnlag nå.
+- En feil, for eksempel `500 / CHANGE-0007`, hvis du ikke kan gi hele gruppen.
+  Ikke gi en høyere posisjon.
 
 ## Tilgang og sikkerhet
 
-API-ene er ikke offentlige. Klienten sender et Maskinporten-token i
-`Authorization: Bearer <token>`. Tokenet identifiserer KS Digital. Det gir ikke
-i seg selv tilgang til en bestemt kundes data eller mottaker.
+API-ene er ikke offentlige. Hver forespørsel må ha et gyldig token fra
+Maskinporten.
 
-Kontroller tokenet ved hver forespørsel:
+### Slik får klienten tokenet
 
-1. Kontroller signaturen med Maskinportens signeringsnøkler og tillatte
-   algoritmer.
-2. Kontroller at `iss` er Maskinporten for riktig miljø.
-3. Kontroller at tokenet ikke er utløpt. Kontroller `nbf` hvis feltet finnes.
-4. Kontroller at `aud` er den konfigurerte audience-verdien for API-et og
-   miljøet.
-5. Kontroller at `scope` inneholder det konfigurerte scopet som en egen verdi.
-6. Kontroller at `consumer.authority` er `iso6523-actorid-upis`.
-7. Kontroller at `consumer.ID` er `0192:` og KS Digitals organisasjonsnummer.
-8. Avvis tokenet hvis det inneholder `supplier`. Delegert tilgang støttes ikke.
+1. KS Digital har én klient i Maskinporten. Klienten har tilgang til ett
+   felles scope.
+2. Klienten ber Maskinporten om et token med scopet og med audience-verdien
+   for API-et ditt.
+3. Maskinporten signerer tokenet med sin private nøkkel.
+4. Klienten sender tokenet i `Authorization: Bearer <token>` ved hver
+   forespørsel til API-et ditt.
 
-Svar med `401` når tokenet mangler eller er ugyldig. Svar med `403` når et
-gyldig token har `supplier`, eller mangler scope, organisasjon eller tilgang
-til kundens data. Et token for ett API skal ikke gi tilgang til et annet API.
+Du trenger ikke en egen klient i Maskinporten for å kontrollere tokenet.
+Maskinporten publiserer de offentlige nøklene som du kontrollerer signaturen
+med.
 
-Følg også disse kravene:
+Tokenet identifiserer KS Digital. Det gir ikke i seg selv tilgang til en
+bestemt kundes data eller mottaker. Du må kontrollere den tilgangen separat.
+
+### Verdier for hvert miljø
+
+| Verdi | Test | Produksjon |
+| --- | --- | --- |
+| Utsteder (`iss`) | `https://test.maskinporten.no/` | `https://maskinporten.no/` |
+| Nøkler (JWKS) | `https://test.maskinporten.no/jwk` | `https://maskinporten.no/jwk` |
+| Metadata | `https://test.maskinporten.no/.well-known/oauth-authorization-server` | `https://maskinporten.no/.well-known/oauth-authorization-server` |
+| Audience (`aud`) | din verdi for test | din verdi for produksjon |
+| Scope | det felles scopet | det felles scopet |
+| `consumer.ID` | `0192:931796003` | `0192:931796003` |
+
+Velg en stabil audience-verdi for hvert miljø, for eksempel API-ets
+HTTPS-adresse. Ikke bruk samme verdi i test og produksjon. Ikke bruk samme
+verdi for to API-er.
+
+`931796003` er organisasjonsnummeret til KS Digital. `0192` er koden for
+norske organisasjonsnumre. Scopet er ikke fastsatt ennå.
+
+### Innholdet i tokenet
+
+Tokenet er en JWT. Når du dekoder tokenet, ser innholdet omtrent slik ut:
+
+```jsonc
+// Header
+{ "kid": "<nøkkel-ID>", "alg": "RS256" }
+
+// Innhold
+{
+  "iss": "https://test.maskinporten.no/",
+  "aud": "https://api.test.leverandor.example/min-kommune",
+  "scope": "<scope>",
+  "consumer": {
+    "authority": "iso6523-actorid-upis",
+    "ID": "0192:931796003"
+  },
+  "client_id": "<klient-ID>",
+  "token_type": "Bearer",
+  "iat": 1766340000,
+  "exp": 1766340120,
+  "jti": "<token-ID>"
+}
+```
+
+### Kontroller tokenet
+
+Gjør disse kontrollene ved hver forespørsel, i denne rekkefølgen:
+
+1. Les headeren `Authorization`. Svar med `401` hvis den mangler eller ikke
+   begynner med `Bearer `.
+2. Les `alg` fra headeren i tokenet. Godta bare `RS256`, `RS384` og `RS512`.
+   Avvis alle andre verdier, også `none` og `HS256`.
+3. Les `kid` fra headeren i tokenet. Finn nøkkelen med samme `kid` i JWKS for
+   miljøet. Avvis tokenet hvis du ikke finner nøkkelen, også etter at du har
+   hentet nøklene på nytt.
+4. Kontroller signaturen med den offentlige nøkkelen og algoritmen fra steg 2.
+   Avvis tokenet hvis signaturen er ugyldig. Ikke stol på feltene i innholdet
+   før signaturen er kontrollert.
+5. Kontroller at `iss` er nøyaktig lik utstederen for miljøet, med `/` til
+   slutt. Avvis et token fra testmiljøet i produksjon, og omvendt.
+6. Kontroller tiden:
+   - Avvis tokenet hvis `exp` mangler eller er passert.
+   - Avvis tokenet hvis `nbf` finnes og er i framtiden.
+   - Tillat et avvik i klokken på høyst 60 sekunder.
+7. Kontroller at `aud` er nøyaktig lik audience-verdien for API-et og miljøet.
+   Avvis tokenet hvis `aud` mangler.
+8. Del `scope` på mellomrom. Kontroller at én av verdiene er nøyaktig lik
+   scopet. Ikke søk etter scopet som en del av teksten.
+9. Kontroller at `consumer.authority` er `iso6523-actorid-upis`.
+10. Kontroller at `consumer.ID` er nøyaktig lik `0192:931796003`.
+11. Avvis tokenet hvis det har feltet `supplier`. Delegert tilgang støttes ikke.
+12. Kontroller at klienten har tilgang til kundens data og til mottakeren.
+
+Ikke bruk `client_id` til tilgangskontroll. Digdir anbefaler det ikke, og
+KS Digital kan bytte klient uten at scopet eller organisasjonsnummeret
+endres.
+
+| Resultat | Status |
+| --- | --- |
+| Steg 1–7 feiler | `401` (`META-0003` eller `CHANGE-0002`) |
+| Steg 8–12 feiler | `403` (`META-0004` eller `CHANGE-0003`) |
+
+Avvis hele forespørselen ved `401` og `403`. Ikke vis om mottakeren finnes
+eller har poster.
+
+### Nøkler og mellomlagring
+
+Maskinporten bytter nøkler. Hent derfor nøklene fra JWKS-adressen, og ikke
+legg dem inn i koden.
+
+- Mellomlagre nøklene.
+- Hent nøklene på nytt når tokenet har en `kid` som du ikke finner.
+- Begrens hvor ofte du henter nøklene på nytt. Da kan ugyldige token ikke
+  lage mange kall til Maskinporten.
+- Ikke mellomlagre resultatet av kontrollen lenger enn til `exp`.
+
+### Bruk et bibliotek
+
+Bruk et ferdig bibliotek for JWT-kontroll. Eksempler er Spring Security OAuth2
+Resource Server for Java og `Microsoft.AspNetCore.Authentication.JwtBearer`
+for .NET. Konfigurer utsteder, JWKS-adresse, audience og tillatte algoritmer.
+Da kontrollerer biblioteket signaturen, `iss`, `aud`, `exp` og `nbf` (steg 2–7).
+Legg til egne kontroller for `scope`, `consumer` og `supplier`. Bibliotekene
+kontrollerer ikke disse feltene selv.
+
+### Andre krav
 
 - Bruk TLS.
-- Kontroller tilgangen til kundens data ved hver forespørsel.
-- Avvis hele forespørselen ved manglende tilgang. Ikke vis om mottakeren
-  finnes eller har poster.
 - Send `Cache-Control: no-store` ved status `200`.
 - Ikke logg token, identifikatorer eller metadata. Dette gjelder også proxyer
   og sporingsverktøy.

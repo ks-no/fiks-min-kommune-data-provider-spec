@@ -90,7 +90,8 @@ fødselsnummer som meldings-ID. Send D-numre som `FODSELSNUMMER`, med 11 sifre
 i `verdi`. Behold innledende nuller.
 
 `versjon` angir metadatatype og skjemaversjon, ikke posisjonen `changeId`.
-Bruk riktig `$id` for skjemaet i `fiks-innsyn-json-schema/schema/domain`.
+Bruk riktig `$id` for skjemaet i
+[`schema/domain` i fiks-innsyn-json-schema](https://github.com/ks-no/fiks-innsyn-json-schema/tree/main/schema/domain).
 Relative referanser i skjemaet må virke. Legg skjemaet til i kontrakten ved
 nye typer. Avtal versjonsverdien og kontroller at Index API støtter den.
 
@@ -147,9 +148,10 @@ i spesifikasjonene.
 
 Modellen bruker ett felles scope som KS Digital eier, i stedet for ett scope
 per leverandør. KS Digital må avklare med Digdir at scopet kan tildeles vår
-egen klient og brukes for disse API-ene. Scopeverdien og KS Digitals
-organisasjonsnummer er ikke fastsatt i denne dokumentasjonen. KS Digital må
-oppgi verdiene til leverandørene før løsningen tas i bruk.
+egen klient og brukes for disse API-ene. KS Digitals organisasjonsnummer er
+`931796003`, og leverandøren kontrollerer at `consumer.ID` er
+`0192:931796003`. Scopeverdien er ikke fastsatt i denne dokumentasjonen.
+KS Digital må oppgi scopet til leverandørene før løsningen tas i bruk.
 Fetcher-tjenesten sender ikke Maskinporten-token til leverandørene ennå.
 
 KS Digitals klient ber Maskinporten om et token for API-ets avtalte audience.
