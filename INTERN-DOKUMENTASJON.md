@@ -153,7 +153,7 @@ egen klient og brukes for disse API-ene. KS Digitals organisasjonsnummer er
 `931796003`, og leverandøren kontrollerer at `consumer.ID` er
 `0192:931796003`. Scopeverdien er ikke fastsatt i denne dokumentasjonen.
 KS Digital må oppgi scopet til leverandørene før løsningen tas i bruk.
-Fetcher-tjenesten sender ikke Maskinporten-token til leverandørene ennå.
+Fetcher-tjenesten sender Maskinporten-token til både polling- og changelog-API-er.
 
 KS Digitals klient ber Maskinporten om et token for API-ets avtalte audience.
 Bruk en egen audience per API, integrasjon og miljø. Leverandøren kontrollerer
@@ -166,25 +166,29 @@ bestemt kundes data eller til mottakeren i `eksponertFor`.
 Konfigurasjonssiden er planlagt. Den må støtte følgende før den brukes til
 å aktivere en integrasjon:
 
-- Knytt en innlogget administrator med kontrollert fullmakt til riktig
-  leverandør og organisasjonsnummer. Bare autoriserte administratorer og
-  KS Digital skal kunne endre integrasjonen.
+- Kontroller den innloggede personen eller integrasjonen i autorisasjonstjenesten.
+  Krev `ADMIN` på ressursen for organisasjonens Min kommune-tjeneste
+  (`TJENESTE.INNSYN`). Ikke bruk organisasjonens UUID som autorisasjonsressurs.
 - Registrer API-ets HTTPS-adresse og en stabil, unik audience per integrasjon
-  og miljø. KS Digital må kontrollere leverandørens kontroll over adressen
-  og godkjenne koblingen mellom leverandør, adresse og audience før aktivering.
+  og miljø. Administratoren registrerer adressen og audience-verdien gjennom
+  API-et. Det er ingen separat operatørgodkjenning eller statisk tillatelsesliste.
+  Administratorrettigheten innebærer tillit til å velge hvor tokenet skal sendes.
 - Vis avtalt scope, KS Digitals organisasjonsnummer og audience-verdien som
   leverandøren skal kontrollere. Verdiene må være fastsatt før aktivering.
 - Hold test og produksjon adskilt, med egne adresser, audience-verdier og
   Maskinporten-miljøer. Ikke bruk produksjonstoken mot test eller omvendt.
 - Registrer hvilke kunder og data integrasjonen har avtalt tilgang til.
   Kontroller og vedlikehold denne tilgangen separat fra tokenet.
-- Vis status og støtt aktivering og deaktivering. Krev ny kontroll og
-  godkjenning ved endring av adresse eller audience. Registrer hvem som endret
-  hva og når, uten å lagre token eller persondata i endringsloggen.
+- Vis status og støtt aktivering og deaktivering. Tillat endring av adresse
+  eller audience bare etter deaktivering og fullført arbeid.
+  Krev bekreftelse på at kilde og tilgangskontekst er uendret.
+- Gi en valgfri systemkontroll før aktivering. For polling skal et autorisert
+  oppslag på `00000000000` gi `200 OK` med en tom liste.
+  Kontrollen skal ikke indeksere data eller endre lagrede posisjoner.
 
 Klienten må bare sende token til den godkjente HTTPS-adressen. Den må ikke
 følge videresendinger til andre adresser med tokenet. Beskytt også adresse-
-kontrollen mot kall til interne eller reserverte nettverk.
+kontrollen mot uønskede kall med plattformens nettverksregler.
 Mellomlagre token separat per klient, miljø, scope og audience, og ikke lenger
 enn utløpstiden. Ikke logg token, heller ikke i proxyer eller sporingsverktøy.
 

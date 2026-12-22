@@ -15,6 +15,18 @@ Bruk en globalt unik `meldingId` for hver kildepost og mottaker. Behold
 `meldingId`, `fiksOrganisasjonId` og meldingstype ved endringer og
 gjenoppretting. Skjemaversjonen kan endres innenfor samme meldingstype.
 
+## Systemkontroll
+
+Reserver `FODSELSNUMMER` med verdien `00000000000` for systemkontroll.
+Et gyldig, autorisert oppslag skal gi `200 OK` med `records: []`.
+Sett `nextChangeId` lik forespurt `changeId`.
+Klienten bruker normalt `changeId: 0` og `pageSize: 1`.
+
+Kontroller token, scope, audience og tilgangskontekst som ved andre oppslag.
+Ikke krev at testmottakeren finnes i kundens data.
+Gi fortsatt `401` eller `403` ved ugyldig token eller manglende tilgang.
+Kontrollen skal aldri gi metadata eller slettemarkører.
+
 ## Oppslag og posisjoner
 
 Bruk `changeId: 0` ved første oppslag og gjenoppretting. Leverandøren må da

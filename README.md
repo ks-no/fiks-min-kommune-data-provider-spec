@@ -158,6 +158,19 @@ Kontroller forespørselen i denne rekkefølgen:
    9223372036854775807. `pageSize` må være fra 1 til 1000. Standardverdien er
    100. Svar med `400 / META-0001` ved ugyldige verdier.
 
+### Systemkontroll uten persondata
+
+Fødselsnummeret `00000000000` er reservert for systemkontroll.
+Klienten sender `identifikatorType: FODSELSNUMMER`, `changeId: 0` og `pageSize: 1`
+til det vanlige endepunktet. Leverandøren skal svare med `200 OK`,
+`records: []` og `nextChangeId: 0`.
+
+Kontroller token, scope, audience og klientens tilgang til den avtalte
+tilgangskonteksten før du svarer. Testmottakeren trenger ikke å finnes i kundens
+data. Ugyldig token og manglende tilgang skal fortsatt gi `401` eller `403`.
+Gi aldri metadata eller slettemarkører for testmottakeren.
+Ved andre gyldige posisjoner skal `nextChangeId` være lik forespurt `changeId`.
+
 ### Svaret
 
 Et svar med status `200` må oppfylle disse kravene:
